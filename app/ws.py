@@ -1,0 +1,102 @@
+import asyncio
+import base64
+import logging
+
+from fastapi import APIRouter, WebSocket
+from starlette.websockets import WebSocketDisconnect
+
+router = APIRouter()
+
+HELLO_TIMEOUT_SECONDS = 10.0
+logger = logging.getLogger(__name__)
+
+
+async def broadcast_presence_list(state, room_id):
+    users = state.presence.get_users(room_id)
+    await state.rooms.broadcast(room_id, {"type": "presence-list", "users": users})
+
+
+def _valid_update_payload(message):
+    update = message.get("update")
+    if not isinstance(update, str) or not update:
+        return None
+    try:
+        base64.b64decode(update, validate=True)
+    except ValueError:
+        return None
+    return update
+
+
+@router.websocket("/ws/{room_id}")
+async def ws_endpoint(websocket: WebSocket, room_id: str):
+    await websocket.accept()
+    state = websocket.app.state
+
+    try:
+        hello = await asyncio.wait_for(websocket.receive_json(), HELLO_TIMEOUT_SECONDS)
+    except Exception:
+        await websocket.close(code=1002)
+        return
+
+    if not isinstance(hello, dict) or hello.get("type") != "hello" or not hello.get("clientId"):
+        await websocket.close(code=1002)
+        return
+
+    client_id = str(hello["clientId"])
+    user = hello.get("user") or {}
+    try:
+        last_seq = int(hello.get("lastSeq") or 0)
+    except (TypeError, ValueError):
+        last_seq = 0
+
+    state.storage.ensure_room(room_id)
+    # регистрируем клиента до отправки catch-up истории:
+    # live updates, пришедшие после регистрации, могут продублироваться в истории — это безопасно, Loro идемпотентен
+    state.rooms.add_client(room_id, client_id, websocket, user)
+    state.presence.update(room_id, client_id, user)
+
+    try:
+        await websocket.send_json(
+            {
+                "type": "history",
+                "updates": state.storage.get_updates_since(room_id, last_seq),
+            }
+        )
+        await broadcast_presence_list(state, room_id)
+
+        while True:
+            message = await websocket.receive_json()
+            if not isinstance(message, dict):
+                continue
+            message_type = message.get("type")
+
+            if message_type == "update":
+                update = _valid_update_payload(message)
+                if update is None:
+                    continue
+                seq = state.storage.append_update(room_id, update)
+                state.poll.notify(room_id)
+                await state.rooms.broadcast(
+                    room_id,
+                    {
+                        "type": "update",
+                        "clientId": client_id,
+                        "seq": seq,
+                        "update": update,
+                    },
+                )
+            elif message_type == "presence":
+                user = message.get("user")
+                if not isinstance(user, dict):
+                    continue
+                state.presence.update(room_id, client_id, user)
+                state.rooms.add_client(room_id, client_id, websocket, user)
+                await broadcast_presence_list(state, room_id)
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        logger.exception("Unexpected WebSocket error in room %s", room_id)
+    finally:
+        state.rooms.remove_client(room_id, client_id)
+        state.presence.remove(room_id, client_id)
+        await broadcast_presence_list(state, room_id)

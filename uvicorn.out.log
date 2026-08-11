@@ -1,0 +1,24 @@
+INFO:     127.0.0.1:54654 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54654 - "POST /api/rooms HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54654 - "GET /api/rooms/cdd07a791b7f4f0cbf2680c183b0fdb6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54654 - "GET /api/rooms/cdd07a791b7f4f0cbf2680c183b0fdb6/history HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54654 - "GET / HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:50874 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50885 - "POST /api/rooms HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50885 - "GET /api/rooms/b2c79d00902949da8cc2c3458ed16443 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50885 - "GET /api/rooms/b2c79d00902949da8cc2c3458ed16443/history HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50885 - "GET /api/rooms/b2c79d00902949da8cc2c3458ed16443/presence HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50885 - "POST /api/rooms/b2c79d00902949da8cc2c3458ed16443/presence HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50885 - "GET /api/rooms/b2c79d00902949da8cc2c3458ed16443/presence HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50885 - "GET /api/rooms/room-1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62531 - "GET /api/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54454 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54454 - "GET /static/js/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60308 - "GET /static/vendor/loro/index.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60308 - "GET /static/vendor/loro/loro_wasm.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60308 - "GET /static/vendor/loro/loro_wasm_bg.wasm HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60308 - "GET /static/vendor/codemirror/codemirror.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62330 - "GET /static/js/editor.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62330 - "GET /static/js/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64329 - "GET /room/demo HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64329 - "GET /static/js/app.js?v=20260811-2 HTTP/1.1" 200 OK
