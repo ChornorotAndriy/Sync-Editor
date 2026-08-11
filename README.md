@@ -32,14 +32,7 @@
 $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
-
-## Проверка
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-```
-
-Тесты покрывают health check, создание и историю комнат, статические страницы, WebSocket history/update, валидацию update и long polling.
+heck, создание и историю комнат, статические страницы, WebSocket history/update, валидацию update и long polling.
 
 Ручная проверка редактора:
 
