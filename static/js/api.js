@@ -16,7 +16,15 @@ const request = async (method, path, body) => {
   }
   const response = await fetch(BASE + path, options)
   if (!response.ok) {
-    throw new ApiError(response.status, `HTTP ${response.status} для ${method} ${path}`)
+    let message = `HTTP ${response.status} для ${method} ${path}`
+    try {
+      const data = await response.json()
+      if (data && typeof data.detail === "string") {
+        message = data.detail
+      }
+    } catch (error) {
+    }
+    throw new ApiError(response.status, message)
   }
   return response.json()
 }
