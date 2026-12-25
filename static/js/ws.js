@@ -90,9 +90,7 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
       reconnectTimer = setTimeout(connect, delay)
     }
 
-    ws.onerror = () => {
-      // onclose otrabotaet reconnect
-    }
+    ws.onerror = () => {}
   }
 
   const close = () => {

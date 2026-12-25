@@ -50,8 +50,6 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
         last_seq = 0
 
     state.storage.ensure_room(room_id)
-    # регистрируем клиента до отправки catch-up истории:
-    # live updates, пришедшие после регистрации, могут продублироваться в истории — это безопасно, Loro идемпотентен
     state.rooms.add_client(room_id, client_id, websocket, user)
     state.presence.update(room_id, client_id, user)
 

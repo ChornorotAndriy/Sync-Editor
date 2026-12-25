@@ -1,7 +1,6 @@
 import { getPresence, postPresence } from "./api.js"
 import { randomClientId, randomColor } from "./utils.js"
 
-// сервер держит presence 30 секунд, поэтому обновляемся заметно чаще
 const PRESENCE_REFRESH_MS = 10000
 
 export const createPresence = ({ roomId, name, sendWs, isWsOpen, onUsers }) => {
@@ -14,7 +13,6 @@ export const createPresence = ({ roomId, name, sendWs, isWsOpen, onUsers }) => {
       sendWs(clientId, user)
       return
     }
-    // WS недоступен — fallback через AJAX (раздел 14 плана)
     try {
       await postPresence(roomId, clientId, user)
       const result = await getPresence(roomId)
