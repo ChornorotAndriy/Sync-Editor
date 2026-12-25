@@ -16,24 +16,28 @@ GitHub → **Settings** → **Developer settings** → **OAuth Apps** → **New 
 Callback должен совпадать с адресом, на котором реально запущен сервер: приложение строит его из
 адреса запроса, поэтому при другом порту или домене поправь поле в настройках приложения.
 
-После создания скопируй **Client ID** и сгенерируй **Client secret**.
+После создания скопируй **Client secret** — он показывается один раз. **Client ID** уже прописан в
+коде (`DEFAULT_CLIENT_ID` в `app/github.py`): это не секрет, он и так виден в адресе авторизации.
 
-## 2. Передать переменные окружения
+Подойдёт и **GitHub App**: в Permissions → **Account permissions** выставь **Gists → Read and write**,
+остальные права не нужны, вебхук можно отключить. Redirect URI задаётся в разделе
+«Identifying and authorizing users».
+
+## 2. Передать секрет
 
 ```powershell
-$env:GITHUB_CLIENT_ID = "..."
 $env:GITHUB_CLIENT_SECRET = "..."
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 ```bash
-export GITHUB_CLIENT_ID=...
 export GITHUB_CLIENT_SECRET=...
 python -m uvicorn app.main:app --reload
 ```
 
 Шаблон лежит в `.env.example`. Секрет хранится только в окружении процесса: в репозиторий он не
-попадает и в браузер не отдаётся.
+попадает и в браузер не отдаётся. Чтобы подключить другое приложение, задай `GITHUB_CLIENT_ID` —
+он перекроет значение по умолчанию.
 
 ## 3. Как это работает
 

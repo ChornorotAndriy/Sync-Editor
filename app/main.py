@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import api, ws
-from .github import GitHubClient
+from .github import DEFAULT_CLIENT_ID, GitHubClient
 from .polling import PollHub
 from .presence import PresenceStore
 from .rooms import RoomRegistry
@@ -35,7 +35,7 @@ def create_app(db_path=None, github=None):
     app.state.presence = PresenceStore()
     app.state.poll = PollHub()
     app.state.github = github or GitHubClient(
-        client_id=os.environ.get("GITHUB_CLIENT_ID", ""),
+        client_id=os.environ.get("GITHUB_CLIENT_ID") or DEFAULT_CLIENT_ID,
         client_secret=os.environ.get("GITHUB_CLIENT_SECRET", ""),
     )
     app.state.sessions = {}
