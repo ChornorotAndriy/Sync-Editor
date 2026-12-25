@@ -70,6 +70,11 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 
 Поддержка: [SUPPORT.md](SUPPORT.md).
 
+## Деплой
+
+Публичный экземпляр разворачивается на Fly.io: образ из `Dockerfile`, SQLite на постоянном томе
+`rooms_data`, снаружи только HTTPS. Пошагово — в [docs/deploy-fly.md](docs/deploy-fly.md).
+
 ## Структура проекта
 
 ```
@@ -89,7 +94,11 @@ Sync-Editor/
 │   └── vendor/             # сторонние библиотеки (codemirror, loro)
 ├── tests/                  # pytest: REST, WebSocket, presence, rooms, GitHub
 ├── docs/github-setup.md    # как завести OAuth-приложение и настроить экспорт
+├── docs/deploy-fly.md      # деплой на Fly.io с томом под SQLite
 ├── data/rooms.db           # SQLite-база, создаётся при первом запуске (env ROOMS_DB_PATH)
+├── Dockerfile              # образ для деплоя, база в /data
+├── fly.toml                # регион, порт, том rooms_data
+├── .dockerignore           # что не попадает в образ
 ├── .env.example            # шаблон переменных окружения
 ├── SUPPORT.md              # куда писать за поддержкой
 ├── pytest.ini              # testpaths и pythonpath для pytest
