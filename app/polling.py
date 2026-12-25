@@ -12,11 +12,11 @@ class PollHub:
         for event in waiters:
             event.set()
 
-    async def wait_updates(self, storage, room_id, after, timeout):
+    async def wait_updates(self, storage, room_id, after, timeout, limit):
         loop = asyncio.get_event_loop()
         deadline = loop.time() + timeout
         while True:
-            updates = storage.get_updates_since(room_id, after)
+            updates = storage.get_updates_since(room_id, after, limit)
             if updates:
                 return updates
             remaining = deadline - loop.time()

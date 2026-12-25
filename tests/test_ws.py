@@ -3,6 +3,8 @@ import base64
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from app.api import HISTORY_DEFAULT_LIMIT
+
 
 def b64(text: str) -> str:
     return base64.b64encode(text.encode()).decode()
@@ -39,6 +41,25 @@ def test_history_catchup_starts_after_last_seq(client, storage):
         presence = ws.receive_json()
         assert presence["type"] == "presence-list"
         assert presence["users"][0]["name"] == "Andriy"
+
+
+def test_ws_catchup_is_paginated(client, storage):
+    storage.ensure_room("demo")
+    for _ in range(HISTORY_DEFAULT_LIMIT + 1):
+        storage.append_update("demo", b64("x"))
+
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello())
+        first = ws.receive_json()
+        assert first["type"] == "history"
+        assert len(first["updates"]) == HISTORY_DEFAULT_LIMIT
+        assert first["updates"][-1]["seq"] == HISTORY_DEFAULT_LIMIT
+
+        second = ws.receive_json()
+        assert second["type"] == "history"
+        assert [item["seq"] for item in second["updates"]] == [HISTORY_DEFAULT_LIMIT + 1]
+
+        assert ws.receive_json()["type"] == "presence-list"
 
 
 def test_update_is_persisted_and_broadcast(client, storage):
