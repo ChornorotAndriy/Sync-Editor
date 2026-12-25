@@ -92,7 +92,6 @@ class Storage:
         return seq
 
     def get_updates_since(self, room_id, after):
-        # один и тот же метод используется для /history, WS catch-up и long polling
         with self._lock:
             rows = self._conn.execute(
                 "SELECT seq, update_base64 FROM updates WHERE room_id = ? AND seq > ? ORDER BY seq",

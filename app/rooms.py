@@ -34,5 +34,4 @@ class RoomRegistry:
             try:
                 await info["ws"].send_json(message)
             except Exception:
-                # битое соединение уберётся через собственный disconnect
                 pass

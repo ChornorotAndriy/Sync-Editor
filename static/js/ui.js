@@ -59,7 +59,6 @@ export const hideJoin = () => {
   joinEl.hidden = true
 }
 
-// резолвит имя из формы входа и прячет оверлей
 export const askJoinName = () => new Promise((resolve) => {
   const onSubmit = (event) => {
     event.preventDefault()
