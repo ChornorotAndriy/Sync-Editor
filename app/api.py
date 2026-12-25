@@ -2,7 +2,7 @@ import re
 import secrets
 import time
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -103,6 +103,13 @@ def _redirect_uri(request: Request) -> str:
     return str(url)
 
 
+def _is_https(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    if forwarded in ("http", "https"):
+        return forwarded == "https"
+    return request.url.scheme == "https"
+
+
 def _require_session(request: Request):
     session_id = request.cookies.get(SESSION_COOKIE)
     session = request.app.state.sessions.get(session_id) if session_id else None
@@ -136,7 +143,14 @@ async def github_login(request: Request, room: str = ""):
     url = state.github.authorize_url(oauth_state, _redirect_uri(request))
     response = RedirectResponse(url, status_code=302)
     if ROOM_ID_PATTERN.match(room):
-        response.set_cookie(ROOM_COOKIE, room, max_age=600, httponly=True, samesite="lax")
+        response.set_cookie(
+            ROOM_COOKIE,
+            room,
+            max_age=600,
+            httponly=True,
+            samesite="lax",
+            secure=_is_https(request),
+        )
     return response
 
 
@@ -163,6 +177,7 @@ async def github_callback(request: Request, code: str, state: str):
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
         samesite="lax",
+        secure=_is_https(request),
     )
     response.delete_cookie(ROOM_COOKIE)
     return response
@@ -171,6 +186,15 @@ async def github_callback(request: Request, code: str, state: str):
 @router.get("/github/me")
 async def github_me(request: Request):
     return {"login": _require_session(request)["login"]}
+
+
+@router.post("/github/logout")
+async def github_logout(request: Request, response: Response):
+    session_id = request.cookies.get(SESSION_COOKIE)
+    if session_id:
+        request.app.state.sessions.pop(session_id)
+    response.delete_cookie(SESSION_COOKIE)
+    return {"ok": True}
 
 
 @router.get("/rooms/{room_id}/gist")

@@ -44,6 +44,8 @@ export const pollUpdates = (roomId, after, timeout) =>
 
 export const getGitHubUser = () => request("GET", "/github/me")
 
+export const logoutGitHub = () => request("POST", "/github/logout")
+
 export const getRoomGist = (roomId) => request("GET", `/rooms/${roomId}/gist`)
 
 export const exportGist = (roomId, content, filename) =>

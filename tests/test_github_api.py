@@ -77,6 +77,13 @@ def current_session(client):
     return client.app.state.sessions.get(session_id)
 
 
+def cookie_header(response, name):
+    for header in response.headers.get_list("set-cookie"):
+        if header.startswith(f"{name}="):
+            return header
+    return None
+
+
 def test_login_redirects_to_github_with_state(github_client):
     response = github_client.get("/api/github/login", follow_redirects=False)
     assert response.status_code == 302
@@ -109,6 +116,60 @@ def test_session_keeps_refresh_token_and_expiry(github_client):
     session = current_session(github_client)
     assert session["refresh_token"] == "ref-1"
     assert session["expires_at"] > 0
+
+
+def test_session_cookie_is_secure_behind_https(github_client):
+    location = github_client.get(
+        "/api/github/login", headers={"X-Forwarded-Proto": "https"}, follow_redirects=False
+    ).headers["location"]
+    state = parse_qs(urlparse(location).query)["state"][0]
+    response = github_client.get(
+        "/api/github/callback",
+        params={"code": "code-1", "state": state},
+        headers={"X-Forwarded-Proto": "https"},
+        follow_redirects=False,
+    )
+    header = cookie_header(response, "sync_session")
+    assert header is not None
+    assert "Secure" in header
+
+
+def test_session_cookie_is_not_secure_over_http(github_client):
+    response = sign_in(github_client)
+    header = cookie_header(response, "sync_session")
+    assert header is not None
+    assert "Secure" not in header
+
+
+def test_room_cookie_is_secure_behind_https(github_client):
+    response = github_client.get(
+        "/api/github/login",
+        params={"room": "demo"},
+        headers={"X-Forwarded-Proto": "https"},
+        follow_redirects=False,
+    )
+    header = cookie_header(response, "sync_room")
+    assert header is not None
+    assert "Secure" in header
+
+
+def test_logout_clears_session_and_cookie(github_client):
+    sign_in(github_client)
+    session_id = github_client.cookies.get("sync_session")
+    response = github_client.post("/api/github/logout")
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert github_client.app.state.sessions.get(session_id) is None
+    assert github_client.get("/api/github/me").status_code == 401
+    header = cookie_header(response, "sync_session")
+    assert header is not None
+    assert "max-age=0" in header.lower()
+
+
+def test_logout_without_session_is_ok(github_client):
+    response = github_client.post("/api/github/logout")
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
 
 
 def test_state_cannot_be_reused(github_client):
