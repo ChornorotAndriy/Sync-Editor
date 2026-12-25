@@ -18,6 +18,14 @@
 
 Порядок всех updates в комнате — монотонный `seq`. «Всё после seq X» отдаёт единый метод `Storage.get_updates_since`, который используется для начальной истории (`/history`), WS catch-up и long polling.
 
+## Ограничения
+
+- Размер одного update — до 256 КБ; более крупные сообщения игнорируются.
+- Не больше 5 новых комнат в час на один IP; запросы существующей комнаты лимит не тратят. При превышении REST отвечает 429, WebSocket закрывается с кодом 1008.
+- Суммарный объём updates комнаты — до 128 МБ. При переполнении WebSocket закрывается с кодом 1008, редактор показывает ошибку и не переподключается.
+- История отдаётся страницами: параметр `limit` (по умолчанию 200, максимум 1000), курсор — `after` по seq.
+- Комнаты без активности 30 дней удаляются при старте сервера вместе с историей и ссылками на gist.
+
 ## Запуск
 
 Нужен Python 3.14. Из корня проекта:
@@ -112,7 +120,7 @@ Sync-Editor/
 | GET | `/api/health` | health check |
 | POST | `/api/rooms` | создать комнату, вернуть `{roomId, createdAt}` |
 | GET | `/api/rooms/{room_id}` | информация о комнате + число подключённых клиентов |
-| GET | `/api/rooms/{room_id}/history?after=0` | все updates после seq `after` |
+| GET | `/api/rooms/{room_id}/history?after=0&limit=200` | updates после seq `after` страницами (`limit` до 1000) |
 | GET | `/api/rooms/{room_id}/presence` | список пользователей комнаты |
 | POST | `/api/rooms/{room_id}/presence` | обновить presence (клиент отправляет `{clientId, user}`) |
 | GET | `/api/rooms/{room_id}/poll?after=0&timeout=25` | long polling: ждать updates после `after` до `timeout` сек |
