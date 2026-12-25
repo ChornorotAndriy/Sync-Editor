@@ -11,6 +11,13 @@ from .github import DEFAULT_CLIENT_ID, GitHubClient
 from .polling import PollHub
 from .presence import PresenceStore
 from .rooms import RoomRegistry
+from .sessions import (
+    MAX_OAUTH_STATES,
+    MAX_SESSIONS,
+    OAUTH_STATE_TTL_SECONDS,
+    SESSION_TTL_SECONDS,
+    TTLStore,
+)
 from .storage import Storage
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -38,8 +45,8 @@ def create_app(db_path=None, github=None):
         client_id=os.environ.get("GITHUB_CLIENT_ID") or DEFAULT_CLIENT_ID,
         client_secret=os.environ.get("GITHUB_CLIENT_SECRET", ""),
     )
-    app.state.sessions = {}
-    app.state.oauth_states = set()
+    app.state.sessions = TTLStore(SESSION_TTL_SECONDS, MAX_SESSIONS)
+    app.state.oauth_states = TTLStore(OAUTH_STATE_TTL_SECONDS, MAX_OAUTH_STATES)
 
     app.include_router(api.router)
     app.include_router(ws.router)
