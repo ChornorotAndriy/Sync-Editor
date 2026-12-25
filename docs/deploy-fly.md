@@ -21,10 +21,12 @@ fly auth login
 
 ```powershell
 fly apps create sync-editor-chornorotandriy
-fly volumes create rooms_data --size 1 --region waw
+fly volumes create rooms_data --size 1 --region fra
 ```
 
-Том создаётся в том же регионе, что и `primary_region` (`waw`), иначе машина его не увидит.
+Том создаётся в том же регионе, что и `primary_region` (`fra`), иначе машина его не увидит.
+Регион `waw` Fly закрыла для новых ресурсов, поэтому берём ближайший живой — `fra`; список
+доступных регионов показывает `fly platform regions`.
 
 ## 3. Секрет и деплой
 
