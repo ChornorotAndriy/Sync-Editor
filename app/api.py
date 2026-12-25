@@ -96,7 +96,12 @@ async def poll(
 
 
 def _redirect_uri(request: Request) -> str:
-    return str(request.url_for("github_callback"))
+    url = request.url_for("github_callback")
+    # за прокси (Fly.io) TLS терминируется на edge, внутрь приходит http
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    if forwarded in ("http", "https"):
+        url = url.replace(scheme=forwarded)
+    return str(url)
 
 
 def _require_session(request: Request):
