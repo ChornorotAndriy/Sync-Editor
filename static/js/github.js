@@ -14,6 +14,8 @@ const showLink = (gist) => {
 }
 
 export const createGitHubExport = ({ roomId, getText, onError }) => {
+  loginEl.href = "/api/github/login?room=" + encodeURIComponent(roomId)
+
   const refresh = async () => {
     try {
       await getGitHubUser()

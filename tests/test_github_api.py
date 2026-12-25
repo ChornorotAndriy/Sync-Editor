@@ -209,3 +209,38 @@ def test_expired_token_without_refresh_token_asks_to_sign_in(github_client):
     session["expires_at"] = 0
     session["refresh_token"] = None
     assert github_client.post("/api/rooms/demo/gist", json={"content": "text"}).status_code == 401
+
+
+def test_login_with_room_remembers_where_to_return(github_client):
+    response = github_client.get(
+        "/api/github/login", params={"room": "demo"}, follow_redirects=False
+    )
+    assert response.status_code == 302
+    assert response.cookies.get("sync_room") == "demo"
+
+
+def test_callback_returns_to_the_origin_room(github_client):
+    location = github_client.get(
+        "/api/github/login", params={"room": "demo"}, follow_redirects=False
+    ).headers["location"]
+    state = parse_qs(urlparse(location).query)["state"][0]
+    response = github_client.get(
+        "/api/github/callback", params={"code": "code-1", "state": state}, follow_redirects=False
+    )
+    assert response.headers["location"] == "/room/demo"
+    assert "sync_room" not in github_client.cookies
+
+
+def test_callback_ignores_a_tampered_room_cookie(github_client):
+    github_client.cookies.set("sync_room", "../../evil")
+    location = github_client.get("/api/github/login", follow_redirects=False).headers["location"]
+    state = parse_qs(urlparse(location).query)["state"][0]
+    response = github_client.get(
+        "/api/github/callback", params={"code": "code-1", "state": state}, follow_redirects=False
+    )
+    assert response.headers["location"] == "/"
+
+
+def test_login_without_room_sets_no_return_cookie(github_client):
+    response = github_client.get("/api/github/login", follow_redirects=False)
+    assert "sync_room" not in response.cookies
