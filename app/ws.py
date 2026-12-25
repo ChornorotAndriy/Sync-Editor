@@ -8,6 +8,8 @@ from starlette.websockets import WebSocketDisconnect
 router = APIRouter()
 
 HELLO_TIMEOUT_SECONDS = 10.0
+MAX_UPDATE_BYTES = 256 * 1024
+MAX_UPDATE_BASE64_CHARS = 4 * ((MAX_UPDATE_BYTES + 2) // 3)
 logger = logging.getLogger(__name__)
 
 
@@ -18,11 +20,13 @@ async def broadcast_presence_list(state, room_id):
 
 def _valid_update_payload(message):
     update = message.get("update")
-    if not isinstance(update, str) or not update:
+    if not isinstance(update, str) or not update or len(update) > MAX_UPDATE_BASE64_CHARS:
         return None
     try:
-        base64.b64decode(update, validate=True)
+        decoded = base64.b64decode(update, validate=True)
     except ValueError:
+        return None
+    if len(decoded) > MAX_UPDATE_BYTES:
         return None
     return update
 
