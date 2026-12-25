@@ -4,6 +4,8 @@
 
 Стек: **FastAPI** (Python) + **Vanilla JS** + **Loro** (CRDT, WASM) + **CodeMirror 5**.
 
+Документ комнаты можно сохранить в свой GitHub Gist: вход через GitHub OAuth и экспорт через REST API GitHub.
+
 ## Как это работает
 
 Каждый документ живёт в своей комнате и доступен по адресу `/room/{roomId}`. Текст хранится как CRDT-документ Loro: вместо цельных версий файла хранится поток структурных изменений (updates), поэтому любые два набора правок можно слить без конфликтов «последний победил».
@@ -48,24 +50,45 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 3. Обновите вкладку — текст должен восстановиться.
 4. Убедитесь, что в верхней панели отображаются оба пользователя.
 
+## Интеграция с GitHub
+
+В шапке редактора есть вход через GitHub и кнопка «Сохранить в Gist». После входа текст комнаты
+уходит в **приватный gist** твоего аккаунта; повторное нажатие обновляет тот же gist, а ссылка на
+него появляется рядом с кнопкой.
+
+Что используется из GitHub:
+
+- OAuth: `https://github.com/login/oauth/authorize` и `https://github.com/login/oauth/access_token`, scope `gist`;
+- REST API: `GET /user`, `POST /gists`, `PATCH /gists/{id}`.
+
+Нужны переменные окружения `GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET` — как завести OAuth-приложение
+и какой callback URL указать, описано в [docs/github-setup.md](docs/github-setup.md). Без них комната
+редактируется как раньше, просто кнопка экспорта не сработает.
+
+Поддержка: [SUPPORT.md](SUPPORT.md).
+
 ## Структура проекта
 
 ```
 Sync-Editor/
 ├── app/                    # бэкенд (FastAPI)
 │   ├── main.py             # сборка приложения, статика, страницы / и /room/{id}
-│   ├── api.py              # REST-эндпоинты /api/... (rooms, history, presence, poll)
+│   ├── api.py              # REST-эндпоинты /api/... (rooms, history, presence, poll, github, gist)
 │   ├── ws.py               # WebSocket /ws/{room_id}: history, update, presence
-│   ├── storage.py          # SQLite: комнаты и updates с seq (Storage)
+│   ├── storage.py          # SQLite: комнаты, updates с seq и ссылки на gist (Storage)
 │   ├── rooms.py            # реестр подключённых WS-клиентов, broadcast
 │   ├── presence.py         # presence с TTL (PresenceStore)
-│   └── polling.py          # long polling hub (PollHub)
+│   ├── polling.py          # long polling hub (PollHub)
+│   └── github.py           # GitHub OAuth и работа с Gist API (GitHubClient)
 ├── static/                 # фронтенд
 │   ├── index.html          # страница редактора
-│   ├── js/                 # модули: app, ui, editor, loro, api, ws, polling, presence, utils
+│   ├── js/                 # модули: app, ui, editor, loro, api, ws, polling, presence, github, utils
 │   └── vendor/             # сторонние библиотеки (codemirror, loro)
-├── tests/                  # pytest: REST, WebSocket, presence и rooms
+├── tests/                  # pytest: REST, WebSocket, presence, rooms, GitHub
+├── docs/github-setup.md    # как завести OAuth-приложение и настроить экспорт
 ├── data/rooms.db           # SQLite-база, создаётся при первом запуске (env ROOMS_DB_PATH)
+├── .env.example            # шаблон переменных окружения
+├── SUPPORT.md              # куда писать за поддержкой
 ├── pytest.ini              # testpaths и pythonpath для pytest
 └── requirements.txt        # зависимости
 ```
@@ -81,6 +104,11 @@ Sync-Editor/
 | GET | `/api/rooms/{room_id}/presence` | список пользователей комнаты |
 | POST | `/api/rooms/{room_id}/presence` | обновить presence (клиент отправляет `{clientId, user}`) |
 | GET | `/api/rooms/{room_id}/poll?after=0&timeout=25` | long polling: ждать updates после `after` до `timeout` сек |
+| GET | `/api/github/login` | редирект на GitHub OAuth (scope `gist`) |
+| GET | `/api/github/callback?code&state` | обмен кода на токен, сессия в cookie `sync_session` |
+| GET | `/api/github/me` | логин вошедшего пользователя, 401 без сессии |
+| GET | `/api/rooms/{room_id}/gist` | ссылка на gist комнаты или `null` |
+| POST | `/api/rooms/{room_id}/gist` | сохранить текст комнаты в gist (`{content, filename}`), 401 без сессии |
 
 WebSocket `/ws/{room_id}`: после `hello` клиент получает `history`, затем live-сообщения `update` и `presence-list`.
 
