@@ -14,19 +14,30 @@ import { createGitHubExport } from "./github.js"
 import { askJoinName, hideError, setRoom, setStatus, setUsers, showError } from "./ui.js"
 import { parseRoomId, fromBase64, toBase64 } from "./utils.js"
 
+const LAST_ROOM_KEY = "sync_last_room"
+const ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+
 const wsUrl = (roomId) => {
   const protocol = window.location.protocol === "https:" ? "wss://" : "ws://"
   return protocol + window.location.host + "/ws/" + encodeURIComponent(roomId)
+}
+
+const savedRoom = () => {
+  const roomId = localStorage.getItem(LAST_ROOM_KEY)
+  return roomId !== null && ROOM_ID_PATTERN.test(roomId) ? roomId : null
 }
 
 const start = async () => {
   let roomId = parseRoomId()
   try {
     if (roomId === null) {
-      const room = await createRoom()
-      roomId = room.roomId
-      window.history.replaceState(null, "", "/room/" + encodeURIComponent(roomId))
+      roomId = savedRoom()
     }
+    if (roomId === null) {
+      roomId = (await createRoom()).roomId
+    }
+    window.history.replaceState(null, "", "/room/" + encodeURIComponent(roomId))
+    localStorage.setItem(LAST_ROOM_KEY, roomId)
     setRoom(roomId)
     hideError()
 
