@@ -138,6 +138,7 @@ const start = async () => {
       onPresenceList: (users) => {
         setUsers(users)
       },
+      onFatal: showError,
       onStatus: (status) => {
         if (status === "online") {
           poller.stop()

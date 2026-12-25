@@ -1,7 +1,7 @@
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000]
 const MAX_QUEUED_UPDATES = 200
 
-export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPresenceList, onStatus }) => {
+export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPresenceList, onStatus, onFatal }) => {
   let ws = null
   let closedByUser = false
   let reconnectTimer = null
@@ -79,12 +79,19 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
 
     ws.onmessage = handleMessage
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       ws = null
       if (closedByUser) {
         return
       }
       onStatus("offline")
+      if (event.code === 1008) {
+        closedByUser = true
+        if (onFatal !== undefined) {
+          onFatal(event.reason || "Соединение закрыто сервером")
+        }
+        return
+      }
       const delay = RECONNECT_DELAYS[Math.min(failCount, RECONNECT_DELAYS.length - 1)]
       failCount += 1
       reconnectTimer = setTimeout(connect, delay)

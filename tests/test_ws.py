@@ -1,9 +1,11 @@
 import base64
 
 import pytest
+from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.api import HISTORY_DEFAULT_LIMIT
+from app.main import create_app
 
 
 def b64(text: str) -> str:
@@ -60,6 +62,38 @@ def test_ws_catchup_is_paginated(client, storage):
         assert [item["seq"] for item in second["updates"]] == [HISTORY_DEFAULT_LIMIT + 1]
 
         assert ws.receive_json()["type"] == "presence-list"
+
+
+def test_ws_room_creation_is_rate_limited(client):
+    for i in range(5):
+        with client.websocket_connect(f"/ws/room{i}") as ws:
+            ws.send_json(hello())
+            ws.receive_json()
+            ws.receive_json()
+
+    with client.websocket_connect("/ws/room5") as ws:
+        ws.send_json(hello())
+        with pytest.raises(WebSocketDisconnect) as disconnect:
+            ws.receive_json()
+        assert disconnect.value.code == 1008
+
+    with client.websocket_connect("/ws/room0") as ws:
+        ws.send_json(hello())
+        assert ws.receive_json()["type"] == "history"
+
+
+def test_ws_closes_when_room_is_full(tmp_path):
+    app = create_app(db_path=str(tmp_path / "rooms.db"), max_room_bytes=10)
+    with TestClient(app) as full_client:
+        with full_client.websocket_connect("/ws/demo") as ws:
+            ws.send_json(hello())
+            ws.receive_json()
+            ws.receive_json()
+
+            ws.send_json({"type": "update", "update": b64("x" * 20)})
+            with pytest.raises(WebSocketDisconnect) as disconnect:
+                ws.receive_json()
+            assert disconnect.value.code == 1008
 
 
 def test_update_is_persisted_and_broadcast(client, storage):

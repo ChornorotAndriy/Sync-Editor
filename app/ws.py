@@ -5,7 +5,7 @@ import logging
 from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
-from .api import HISTORY_DEFAULT_LIMIT
+from .api import HISTORY_DEFAULT_LIMIT, client_ip
 
 router = APIRouter()
 
@@ -55,6 +55,10 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
     except (TypeError, ValueError):
         last_seq = 0
 
+    if not state.storage.room_exists(room_id) and not state.room_limiter.allow(client_ip(websocket)):
+        await websocket.close(code=1008, reason="слишком много новых комнат")
+        return
+
     state.storage.ensure_room(room_id)
     state.rooms.add_client(room_id, client_id, websocket, user)
     state.presence.update(room_id, client_id, user)
@@ -78,6 +82,9 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
                 update = _valid_update_payload(message)
                 if update is None:
                     continue
+                if state.storage.room_bytes(room_id) + len(update) > state.storage.max_room_bytes:
+                    await websocket.close(code=1008, reason="комната переполнена")
+                    return
                 seq = state.storage.append_update(room_id, update)
                 state.poll.notify(room_id)
                 await state.rooms.broadcast(
