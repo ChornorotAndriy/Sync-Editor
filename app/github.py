@@ -1,5 +1,6 @@
 """Вход через GitHub OAuth и экспорт документа комнаты в Gist."""
 
+import time
 from urllib.parse import urlencode
 
 import httpx
@@ -25,6 +26,18 @@ def _gist(data):
     if not gist_id or not url:
         raise GitHubError("GitHub не вернул id и html_url gist'а")
     return {"id": gist_id, "url": url}
+
+
+def _credentials(data):
+    token = data.get("access_token")
+    if not token:
+        raise GitHubError(data.get("error_description") or "GitHub не вернул access_token")
+    expires_in = data.get("expires_in")
+    return {
+        "token": token,
+        "refresh_token": data.get("refresh_token"),
+        "expires_at": time.time() + int(expires_in) if expires_in else None,
+    }
 
 
 class GitHubClient:
@@ -58,10 +71,20 @@ class GitHubClient:
                 "redirect_uri": redirect_uri,
             },
         )
-        token = data.get("access_token")
-        if not token:
-            raise GitHubError(data.get("error_description") or "GitHub не вернул access_token")
-        return token
+        return _credentials(data)
+
+    def refresh(self, refresh_token):
+        data = self._json(
+            "POST",
+            TOKEN_URL,
+            data={
+                "client_id": self.client_id,
+                "client_secret": self.client_secret,
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token,
+            },
+        )
+        return _credentials(data)
 
     def user_login(self, token):
         data = self._json("GET", f"{API_ROOT}/user", headers=_auth(token))
