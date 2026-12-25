@@ -12,6 +12,9 @@ env/
 # Database
 data/
 
+# Logs
+*.log
+
 # IDE
 .vscode/
 .idea/

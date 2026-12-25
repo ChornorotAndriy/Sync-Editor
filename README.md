@@ -32,7 +32,14 @@
 $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
-heck, создание и историю комнат, статические страницы, WebSocket history/update, валидацию update и long polling.
+
+## Тесты
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Автотесты в `tests/` покрывают health, создание и историю комнат, статические страницы, WebSocket history/update, валидацию update и long polling.
 
 Ручная проверка редактора:
 
@@ -44,9 +51,9 @@ heck, создание и историю комнат, статические с
 ## Структура проекта
 
 ```
-NEWWW/
+Sync-Editor/
 ├── app/                    # бэкенд (FastAPI)
-│   ├── main.py             # 
+│   ├── main.py             # сборка приложения, статика, страницы / и /room/{id}
 │   ├── api.py              # REST-эндпоинты /api/... (rooms, history, presence, poll)
 │   ├── ws.py               # WebSocket /ws/{room_id}: history, update, presence
 │   ├── storage.py          # SQLite: комнаты и updates с seq (Storage)
@@ -57,9 +64,10 @@ NEWWW/
 │   ├── index.html          # страница редактора
 │   ├── js/                 # модули: app, ui, editor, loro, api, ws, polling, presence, utils
 │   └── vendor/             # сторонние библиотеки (codemirror, loro)
-│
-├── data/rooms.db           # SQLite-база (путь задаётся env ROOMS_DB_PATH)
-└── requirements.txt        # 
+├── tests/                  # pytest: REST, WebSocket, presence и rooms
+├── data/rooms.db           # SQLite-база, создаётся при первом запуске (env ROOMS_DB_PATH)
+├── pytest.ini              # testpaths и pythonpath для pytest
+└── requirements.txt        # зависимости
 ```
 
 ## API
@@ -75,3 +83,7 @@ NEWWW/
 | GET | `/api/rooms/{room_id}/poll?after=0&timeout=25` | long polling: ждать updates после `after` до `timeout` сек |
 
 WebSocket `/ws/{room_id}`: после `hello` клиент получает `history`, затем live-сообщения `update` и `presence-list`.
+
+## Лицензия
+
+MIT — см. [LICENSE](LICENSE).
