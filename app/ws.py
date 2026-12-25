@@ -5,6 +5,8 @@ import logging
 from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
+from .api import HISTORY_DEFAULT_LIMIT
+
 router = APIRouter()
 
 HELLO_TIMEOUT_SECONDS = 10.0
@@ -58,12 +60,12 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
     state.presence.update(room_id, client_id, user)
 
     try:
-        await websocket.send_json(
-            {
-                "type": "history",
-                "updates": state.storage.get_updates_since(room_id, last_seq),
-            }
-        )
+        while True:
+            updates = state.storage.get_updates_since(room_id, last_seq, HISTORY_DEFAULT_LIMIT)
+            await websocket.send_json({"type": "history", "updates": updates})
+            if len(updates) < HISTORY_DEFAULT_LIMIT:
+                break
+            last_seq = updates[-1]["seq"]
         await broadcast_presence_list(state, room_id)
 
         while True:

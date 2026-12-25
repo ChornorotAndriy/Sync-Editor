@@ -91,11 +91,11 @@ class Storage:
             self._conn.commit()
         return seq
 
-    def get_updates_since(self, room_id, after):
+    def get_updates_since(self, room_id, after, limit):
         with self._lock:
             rows = self._conn.execute(
-                "SELECT seq, update_base64 FROM updates WHERE room_id = ? AND seq > ? ORDER BY seq",
-                (room_id, after),
+                "SELECT seq, update_base64 FROM updates WHERE room_id = ? AND seq > ? ORDER BY seq LIMIT ?",
+                (room_id, after, limit),
             ).fetchall()
         return [{"seq": row["seq"], "update": row["update_base64"]} for row in rows]
 

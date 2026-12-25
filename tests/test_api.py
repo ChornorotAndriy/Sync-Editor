@@ -37,6 +37,52 @@ def test_history_of_unknown_room_is_empty(client):
     assert history == {"updates": [], "lastSeq": 0}
 
 
+def test_history_is_paginated(client, storage):
+    storage.ensure_room("demo")
+    for _ in range(5):
+        storage.append_update("demo", "dXBkYXRl")
+
+    page = client.get("/api/rooms/demo/history", params={"limit": 2}).json()
+    assert [item["seq"] for item in page["updates"]] == [1, 2]
+    assert page["lastSeq"] == 5
+
+    page = client.get("/api/rooms/demo/history", params={"after": 2, "limit": 2}).json()
+    assert [item["seq"] for item in page["updates"]] == [3, 4]
+
+    page = client.get("/api/rooms/demo/history", params={"after": 4}).json()
+    assert [item["seq"] for item in page["updates"]] == [5]
+
+    page = client.get("/api/rooms/demo/history", params={"after": 5}).json()
+    assert page["updates"] == []
+
+
+def test_history_default_limit(client, storage):
+    storage.ensure_room("demo")
+    for _ in range(250):
+        storage.append_update("demo", "dXBkYXRl")
+
+    page = client.get("/api/rooms/demo/history").json()
+    assert len(page["updates"]) == 200
+    assert page["lastSeq"] == 250
+
+
+def test_history_rejects_out_of_range_limit(client):
+    assert client.get("/api/rooms/demo/history", params={"limit": 0}).status_code == 422
+    assert client.get("/api/rooms/demo/history", params={"limit": 1001}).status_code == 422
+
+
+def test_poll_returns_page_of_backlog(client, storage):
+    storage.ensure_room("demo")
+    for _ in range(250):
+        storage.append_update("demo", "dXBkYXRl")
+
+    page = client.get("/api/rooms/demo/poll", params={"after": 0, "timeout": 1}).json()
+    assert len(page["updates"]) == 200
+
+    rest = client.get("/api/rooms/demo/poll", params={"after": 200, "timeout": 1}).json()
+    assert len(rest["updates"]) == 50
+
+
 def test_presence_roundtrip(client):
     body = {"clientId": "c1", "user": {"name": "Andriy", "color": "#ff0000"}}
     assert client.post("/api/rooms/demo/presence", json=body).json() == {"ok": True}

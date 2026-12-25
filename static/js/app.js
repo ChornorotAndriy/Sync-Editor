@@ -67,9 +67,16 @@ const start = async () => {
       syncEditorFromDoc()
     }
 
-    const history = await getHistory(roomId, 0)
-    for (const entry of history.updates) {
-      applyIncoming(entry)
+    let after = 0
+    while (true) {
+      const history = await getHistory(roomId, after)
+      if (history.updates.length === 0) {
+        break
+      }
+      for (const entry of history.updates) {
+        applyIncoming(entry)
+      }
+      after = history.updates[history.updates.length - 1].seq
     }
     syncEditorFromDoc()
 

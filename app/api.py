@@ -12,6 +12,8 @@ from .sessions import SESSION_TTL_SECONDS
 router = APIRouter(prefix="/api")
 
 POLL_TIMEOUT_MAX_SECONDS = 55.0
+HISTORY_DEFAULT_LIMIT = 200
+HISTORY_MAX_LIMIT = 1000
 SESSION_COOKIE = "sync_session"
 TOKEN_REFRESH_SKEW_SECONDS = 60
 ROOM_COOKIE = "sync_room"
@@ -63,10 +65,11 @@ async def get_history(
     request: Request,
     room_id: str,
     after: int = Query(0, ge=0),
+    limit: int = Query(HISTORY_DEFAULT_LIMIT, ge=1, le=HISTORY_MAX_LIMIT),
 ):
     storage = request.app.state.storage
     storage.ensure_room(room_id)
-    updates = storage.get_updates_since(room_id, after)
+    updates = storage.get_updates_since(room_id, after, limit)
     return {"updates": updates, "lastSeq": storage.last_seq(room_id)}
 
 
@@ -91,7 +94,9 @@ async def poll(
     timeout: float = Query(25.0, ge=1.0, le=POLL_TIMEOUT_MAX_SECONDS),
 ):
     state = request.app.state
-    updates = await state.poll.wait_updates(state.storage, room_id, after, timeout)
+    updates = await state.poll.wait_updates(
+        state.storage, room_id, after, timeout, HISTORY_DEFAULT_LIMIT
+    )
     return {"after": after, "updates": updates}
 
 
