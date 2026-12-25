@@ -1,0 +1,88 @@
+import base64
+
+import pytest
+from starlette.websockets import WebSocketDisconnect
+
+
+def b64(text: str) -> str:
+    return base64.b64encode(text.encode()).decode()
+
+
+def hello(client_id="c1", last_seq=0, name="Andriy"):
+    return {
+        "type": "hello",
+        "clientId": client_id,
+        "lastSeq": last_seq,
+        "user": {"name": name, "color": "#00ff00"},
+    }
+
+
+def test_connection_without_hello_is_rejected(client):
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json({"type": "update", "update": b64("text")})
+        with pytest.raises(WebSocketDisconnect) as disconnect:
+            ws.receive_json()
+        assert disconnect.value.code == 1002
+
+
+def test_history_catchup_starts_after_last_seq(client, storage):
+    storage.ensure_room("demo")
+    storage.append_update("demo", b64("first"))
+    second = storage.append_update("demo", b64("second"))
+
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello(last_seq=1))
+        history = ws.receive_json()
+        assert history["type"] == "history"
+        assert [item["seq"] for item in history["updates"]] == [second]
+
+        presence = ws.receive_json()
+        assert presence["type"] == "presence-list"
+        assert presence["users"][0]["name"] == "Andriy"
+
+
+def test_update_is_persisted_and_broadcast(client, storage):
+    payload = b64("hello room")
+
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello())
+        assert ws.receive_json()["type"] == "history"
+        assert ws.receive_json()["type"] == "presence-list"
+
+        ws.send_json({"type": "update", "update": payload})
+        message = ws.receive_json()
+        assert message["type"] == "update"
+        assert message["clientId"] == "c1"
+        assert message["seq"] == 1
+        assert message["update"] == payload
+
+    assert storage.last_seq("demo") == 1
+
+
+def test_invalid_updates_are_ignored(client, storage):
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello())
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "update", "update": "not base64!!!"})
+        ws.send_json({"type": "update", "update": ""})
+        ws.send_json({"type": "update"})
+        ws.send_json({"type": "presence", "user": "not a dict"})
+        ws.send_json({"type": "update", "update": b64("valid")})
+
+        assert ws.receive_json()["seq"] == 1
+
+    assert storage.last_seq("demo") == 1
+
+
+def test_presence_message_updates_the_user_list(client):
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello(name="First"))
+        ws.receive_json()
+        assert ws.receive_json()["users"][0]["name"] == "First"
+
+        ws.send_json({"type": "presence", "user": {"name": "Renamed", "color": "#123456"}})
+        presence = ws.receive_json()
+        assert presence["type"] == "presence-list"
+        assert presence["users"][0]["name"] == "Renamed"
