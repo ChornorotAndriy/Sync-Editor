@@ -10,6 +10,8 @@ TOKEN_URL = "https://github.com/login/oauth/access_token"
 API_ROOT = "https://api.github.com"
 SCOPE = "gist"
 TIMEOUT_SECONDS = 15.0
+# Client ID не секрет: он и так виден в адресе авторизации, поэтому лежит в коде.
+DEFAULT_CLIENT_ID = "Iv23likwh4JPTlSGJdDj"
 
 
 class GitHubError(RuntimeError):
