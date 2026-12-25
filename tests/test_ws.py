@@ -76,6 +76,50 @@ def test_invalid_updates_are_ignored(client, storage):
     assert storage.last_seq("demo") == 1
 
 
+def test_oversized_update_is_ignored(client, storage):
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello())
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "update", "update": b64("x" * (300 * 1024))})
+        ws.send_json({"type": "update", "update": b64("valid")})
+
+        assert ws.receive_json()["seq"] == 1
+
+    assert storage.last_seq("demo") == 1
+
+
+def test_update_at_size_limit_is_accepted(client, storage):
+    payload = b64("x" * (256 * 1024))
+
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello())
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "update", "update": payload})
+        message = ws.receive_json()
+        assert message["seq"] == 1
+        assert message["update"] == payload
+
+    assert storage.last_seq("demo") == 1
+
+
+def test_update_just_over_limit_is_ignored(client, storage):
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello())
+        ws.receive_json()
+        ws.receive_json()
+
+        ws.send_json({"type": "update", "update": b64("x" * (256 * 1024 + 1))})
+        ws.send_json({"type": "update", "update": b64("valid")})
+
+        assert ws.receive_json()["seq"] == 1
+
+    assert storage.last_seq("demo") == 1
+
+
 def test_presence_message_updates_the_user_list(client):
     with client.websocket_connect("/ws/demo") as ws:
         ws.send_json(hello(name="First"))
