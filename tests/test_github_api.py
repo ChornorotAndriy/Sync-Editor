@@ -244,3 +244,20 @@ def test_callback_ignores_a_tampered_room_cookie(github_client):
 def test_login_without_room_sets_no_return_cookie(github_client):
     response = github_client.get("/api/github/login", follow_redirects=False)
     assert "sync_room" not in response.cookies
+
+
+def test_callback_uri_uses_forwarded_proto_behind_proxy(github_client):
+    response = github_client.get(
+        "/api/github/login", headers={"X-Forwarded-Proto": "https"}, follow_redirects=False
+    )
+    query = parse_qs(urlparse(response.headers["location"]).query)
+    assert query["redirect_uri"][0].startswith("https://")
+    assert query["redirect_uri"][0].endswith("/api/github/callback")
+
+
+def test_callback_uri_ignores_unknown_forwarded_proto(github_client):
+    response = github_client.get(
+        "/api/github/login", headers={"X-Forwarded-Proto": "ftp"}, follow_redirects=False
+    )
+    query = parse_qs(urlparse(response.headers["location"]).query)
+    assert query["redirect_uri"][0].startswith("http://")
