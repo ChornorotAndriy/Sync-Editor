@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.github import GitHubClient
 from app.main import create_app
+from app.sessions import TTLStore
 
 GIST = {"id": "g1", "html_url": "https://gist.github.com/ChornorotAndriy/g1"}
 TOKEN = {"access_token": "tok-1", "refresh_token": "ref-1", "expires_in": 28800}
@@ -73,7 +74,7 @@ def sign_in(client):
 
 def current_session(client):
     session_id = client.cookies.get("sync_session")
-    return client.app.state.sessions[session_id]
+    return client.app.state.sessions.get(session_id)
 
 
 def test_login_redirects_to_github_with_state(github_client):
@@ -116,6 +117,22 @@ def test_state_cannot_be_reused(github_client):
     params = {"code": "code-1", "state": state}
     assert github_client.get("/api/github/callback", params=params, follow_redirects=False).status_code == 302
     assert github_client.get("/api/github/callback", params=params, follow_redirects=False).status_code == 400
+
+
+def test_expired_session_is_rejected(github_client):
+    github_client.app.state.sessions = TTLStore(-1, 100)
+    sign_in(github_client)
+    assert github_client.get("/api/github/me").status_code == 401
+
+
+def test_expired_oauth_state_is_rejected(github_client):
+    github_client.app.state.oauth_states = TTLStore(-1, 100)
+    location = github_client.get("/api/github/login", follow_redirects=False).headers["location"]
+    state = parse_qs(urlparse(location).query)["state"][0]
+    response = github_client.get(
+        "/api/github/callback", params={"code": "code-1", "state": state}, follow_redirects=False
+    )
+    assert response.status_code == 400
 
 
 def test_endpoints_require_session(github_client):

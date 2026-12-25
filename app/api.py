@@ -7,12 +7,12 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from .github import GitHubError
+from .sessions import SESSION_TTL_SECONDS
 
 router = APIRouter(prefix="/api")
 
 POLL_TIMEOUT_MAX_SECONDS = 55.0
 SESSION_COOKIE = "sync_session"
-SESSION_TTL_SECONDS = 12 * 60 * 60
 TOKEN_REFRESH_SKEW_SECONDS = 60
 ROOM_COOKIE = "sync_room"
 ROOM_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -132,7 +132,7 @@ def _access_token(app_state, session):
 async def github_login(request: Request, room: str = ""):
     state = request.app.state
     oauth_state = secrets.token_urlsafe(16)
-    state.oauth_states.add(oauth_state)
+    state.oauth_states.put(oauth_state)
     url = state.github.authorize_url(oauth_state, _redirect_uri(request))
     response = RedirectResponse(url, status_code=302)
     if ROOM_ID_PATTERN.match(room):
@@ -145,7 +145,7 @@ async def github_callback(request: Request, code: str, state: str):
     app_state = request.app.state
     if state not in app_state.oauth_states:
         raise HTTPException(status_code=400, detail="неизвестный state")
-    app_state.oauth_states.discard(state)
+    app_state.oauth_states.pop(state)
     try:
         credentials = app_state.github.exchange_code(code, _redirect_uri(request))
         login = app_state.github.user_login(credentials["token"])
@@ -153,7 +153,7 @@ async def github_callback(request: Request, code: str, state: str):
         raise HTTPException(status_code=502, detail=str(error)) from error
 
     session_id = secrets.token_urlsafe(32)
-    app_state.sessions[session_id] = {"login": login, **credentials}
+    app_state.sessions.put(session_id, {"login": login, **credentials})
     room = request.cookies.get(ROOM_COOKIE, "")
     target = f"/room/{room}" if ROOM_ID_PATTERN.match(room) else "/"
     response = RedirectResponse(target, status_code=302)
