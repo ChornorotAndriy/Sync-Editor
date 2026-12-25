@@ -1,8 +1,9 @@
-import { exportGist, getGitHubUser, getRoomGist } from "./api.js"
+import { exportGist, getGitHubUser, getRoomGist, logoutGitHub } from "./api.js"
 
 const loginEl = document.querySelector("[data-github-login]")
 const saveEl = document.querySelector("[data-github-save]")
 const linkEl = document.querySelector("[data-github-link]")
+const logoutEl = document.querySelector("[data-github-logout]")
 
 const showLink = (gist) => {
   if (gist === null || gist === undefined) {
@@ -22,10 +23,13 @@ export const createGitHubExport = ({ roomId, getText, onError }) => {
     } catch (error) {
       loginEl.hidden = false
       saveEl.hidden = true
+      logoutEl.hidden = true
+      showLink(null)
       return
     }
     loginEl.hidden = true
     saveEl.hidden = false
+    logoutEl.hidden = false
     const { gist } = await getRoomGist(roomId)
     showLink(gist)
   }
@@ -40,6 +44,18 @@ export const createGitHubExport = ({ roomId, getText, onError }) => {
     } finally {
       saveEl.disabled = false
     }
+  })
+
+  logoutEl.addEventListener("click", async () => {
+    logoutEl.disabled = true
+    try {
+      await logoutGitHub()
+    } catch (error) {
+      onError("Не удалось выйти: " + String(error.message || error))
+    } finally {
+      logoutEl.disabled = false
+    }
+    await refresh()
   })
 
   return { refresh }
