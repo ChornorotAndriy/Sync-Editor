@@ -10,6 +10,7 @@ import {
   onLocalUpdates,
 } from "./loro.js"
 import { createEditor } from "./editor.js"
+import { createGitHubExport } from "./github.js"
 import { askJoinName, hideError, setRoom, setStatus, setUsers, showError } from "./ui.js"
 import { parseRoomId, fromBase64, toBase64 } from "./utils.js"
 
@@ -73,6 +74,13 @@ const start = async () => {
     syncEditorFromDoc()
 
     editorWrapEl.hidden = false
+
+    const githubExport = createGitHubExport({
+      roomId,
+      getText: () => text.toString(),
+      onError: showError,
+    })
+    githubExport.refresh()
 
     const poller = createPoller({
       roomId,

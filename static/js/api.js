@@ -41,3 +41,10 @@ export const postPresence = (roomId, clientId, user) =>
 
 export const pollUpdates = (roomId, after, timeout) =>
   request("GET", `/rooms/${roomId}/poll?after=${after}&timeout=${timeout}`)
+
+export const getGitHubUser = () => request("GET", "/github/me")
+
+export const getRoomGist = (roomId) => request("GET", `/rooms/${roomId}/gist`)
+
+export const exportGist = (roomId, content, filename) =>
+  request("POST", `/rooms/${roomId}/gist`, { content, filename })
