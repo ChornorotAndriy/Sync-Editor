@@ -1,3 +1,4 @@
+import re
 import secrets
 import time
 
@@ -13,6 +14,8 @@ POLL_TIMEOUT_MAX_SECONDS = 55.0
 SESSION_COOKIE = "sync_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
 TOKEN_REFRESH_SKEW_SECONDS = 60
+ROOM_COOKIE = "sync_room"
+ROOM_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class RoomCreate(BaseModel):
@@ -122,12 +125,15 @@ def _access_token(app_state, session):
 
 
 @router.get("/github/login")
-async def github_login(request: Request):
+async def github_login(request: Request, room: str = ""):
     state = request.app.state
     oauth_state = secrets.token_urlsafe(16)
     state.oauth_states.add(oauth_state)
     url = state.github.authorize_url(oauth_state, _redirect_uri(request))
-    return RedirectResponse(url, status_code=302)
+    response = RedirectResponse(url, status_code=302)
+    if ROOM_ID_PATTERN.match(room):
+        response.set_cookie(ROOM_COOKIE, room, max_age=600, httponly=True, samesite="lax")
+    return response
 
 
 @router.get("/github/callback")
@@ -144,7 +150,9 @@ async def github_callback(request: Request, code: str, state: str):
 
     session_id = secrets.token_urlsafe(32)
     app_state.sessions[session_id] = {"login": login, **credentials}
-    response = RedirectResponse("/", status_code=302)
+    room = request.cookies.get(ROOM_COOKIE, "")
+    target = f"/room/{room}" if ROOM_ID_PATTERN.match(room) else "/"
+    response = RedirectResponse(target, status_code=302)
     response.set_cookie(
         SESSION_COOKIE,
         session_id,
@@ -152,6 +160,7 @@ async def github_callback(request: Request, code: str, state: str):
         httponly=True,
         samesite="lax",
     )
+    response.delete_cookie(ROOM_COOKIE)
     return response
 
 
