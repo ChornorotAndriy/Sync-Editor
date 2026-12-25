@@ -1,9 +1,10 @@
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import quote
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import api, ws
@@ -56,11 +57,17 @@ def create_app(db_path=None, github=None, max_room_bytes=MAX_ROOM_BYTES):
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.get("/")
-    async def index_page():
+    async def index_page(request: Request):
+        if request.app.state.sessions.get(request.cookies.get(api.SESSION_COOKIE)) is None:
+            return RedirectResponse("/api/github/login", status_code=302)
         return FileResponse(INDEX_FILE)
 
     @app.get("/room/{room_id}")
-    async def room_page(room_id: str):
+    async def room_page(request: Request, room_id: str):
+        if request.app.state.sessions.get(request.cookies.get(api.SESSION_COOKIE)) is None:
+            return RedirectResponse(
+                f"/api/github/login?room={quote(room_id, safe='')}", status_code=302
+            )
         return FileResponse(INDEX_FILE)
 
     return app

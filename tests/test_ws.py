@@ -6,6 +6,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.api import HISTORY_DEFAULT_LIMIT
 from app.main import create_app
+from conftest import sign_in
 
 
 def b64(text: str) -> str:
@@ -42,7 +43,7 @@ def test_history_catchup_starts_after_last_seq(client, storage):
 
         presence = ws.receive_json()
         assert presence["type"] == "presence-list"
-        assert presence["users"][0]["name"] == "Andriy"
+        assert presence["users"][0]["name"] == "Andriy (ChornorotAndriy)"
 
 
 def test_ws_catchup_is_paginated(client, storage):
@@ -82,9 +83,26 @@ def test_ws_room_creation_is_rate_limited(client):
         assert ws.receive_json()["type"] == "history"
 
 
-def test_ws_closes_when_room_is_full(tmp_path):
-    app = create_app(db_path=str(tmp_path / "rooms.db"), max_room_bytes=10)
+def test_ws_requires_session(anon_client):
+    with anon_client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello())
+        with pytest.raises(WebSocketDisconnect) as disconnect:
+            ws.receive_json()
+        assert disconnect.value.code == 1008
+
+
+def test_ws_empty_name_shows_github_login(client):
+    with client.websocket_connect("/ws/demo") as ws:
+        ws.send_json(hello(name=""))
+        ws.receive_json()
+        presence = ws.receive_json()
+        assert presence["users"][0]["name"] == "ChornorotAndriy"
+
+
+def test_ws_closes_when_room_is_full(tmp_path, github_mock):
+    app = create_app(db_path=str(tmp_path / "rooms.db"), github=github_mock, max_room_bytes=10)
     with TestClient(app) as full_client:
+        sign_in(full_client)
         with full_client.websocket_connect("/ws/demo") as ws:
             ws.send_json(hello())
             ws.receive_json()
@@ -179,9 +197,9 @@ def test_presence_message_updates_the_user_list(client):
     with client.websocket_connect("/ws/demo") as ws:
         ws.send_json(hello(name="First"))
         ws.receive_json()
-        assert ws.receive_json()["users"][0]["name"] == "First"
+        assert ws.receive_json()["users"][0]["name"] == "First (ChornorotAndriy)"
 
         ws.send_json({"type": "presence", "user": {"name": "Renamed", "color": "#123456"}})
         presence = ws.receive_json()
         assert presence["type"] == "presence-list"
-        assert presence["users"][0]["name"] == "Renamed"
+        assert presence["users"][0]["name"] == "Renamed (ChornorotAndriy)"

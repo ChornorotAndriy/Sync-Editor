@@ -63,9 +63,6 @@ export const askJoinName = () => new Promise((resolve) => {
   const onSubmit = (event) => {
     event.preventDefault()
     const name = joinNameEl.value.trim()
-    if (name === "") {
-      return
-    }
     joinFormEl.removeEventListener("submit", onSubmit)
     hideJoin()
     resolve(name)

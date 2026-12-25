@@ -51,8 +51,14 @@ def client_ip(conn) -> str:
     return conn.client.host if conn.client else "unknown"
 
 
+def display_name(session, name):
+    name = (name or "").strip()
+    return f"{name} ({session['login']})" if name else session["login"]
+
+
 @router.post("/rooms")
 async def create_room(request: Request, body: RoomCreate | None = None):
+    _require_session(request)
     requested_id = body.roomId if body is not None else None
     storage = request.app.state.storage
     if requested_id is not None and storage.room_exists(requested_id):
@@ -64,6 +70,7 @@ async def create_room(request: Request, body: RoomCreate | None = None):
 
 @router.get("/rooms/{room_id}")
 async def get_room(request: Request, room_id: str):
+    _require_session(request)
     storage = request.app.state.storage
     storage.ensure_room(room_id)
     room = storage.get_room(room_id)
@@ -78,6 +85,7 @@ async def get_history(
     after: int = Query(0, ge=0),
     limit: int = Query(HISTORY_DEFAULT_LIMIT, ge=1, le=HISTORY_MAX_LIMIT),
 ):
+    _require_session(request)
     storage = request.app.state.storage
     storage.ensure_room(room_id)
     updates = storage.get_updates_since(room_id, after, limit)
@@ -86,13 +94,16 @@ async def get_history(
 
 @router.get("/rooms/{room_id}/presence")
 async def get_presence(request: Request, room_id: str):
+    _require_session(request)
     users = request.app.state.presence.get_users(room_id)
     return {"users": users}
 
 
 @router.post("/rooms/{room_id}/presence")
 async def post_presence(request: Request, room_id: str, body: PresenceBody):
+    session = _require_session(request)
     state = request.app.state
+    body.user.name = display_name(session, body.user.name)
     state.presence.update(room_id, body.clientId, body.user.model_dump())
     return {"ok": True}
 
@@ -104,6 +115,7 @@ async def poll(
     after: int = Query(0, ge=0),
     timeout: float = Query(25.0, ge=1.0, le=POLL_TIMEOUT_MAX_SECONDS),
 ):
+    _require_session(request)
     state = request.app.state
     updates = await state.poll.wait_updates(
         state.storage, room_id, after, timeout, HISTORY_DEFAULT_LIMIT
@@ -215,6 +227,7 @@ async def github_logout(request: Request, response: Response):
 
 @router.get("/rooms/{room_id}/gist")
 async def get_gist(request: Request, room_id: str):
+    _require_session(request)
     return {"gist": request.app.state.storage.get_gist(room_id)}
 
 
