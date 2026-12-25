@@ -19,6 +19,28 @@ def test_create_room_accepts_requested_id(client):
     assert created["roomId"] == "demo"
 
 
+def test_room_creation_is_rate_limited(client):
+    for i in range(5):
+        assert client.post("/api/rooms", json={"roomId": f"room{i}"}).status_code == 200
+    assert client.post("/api/rooms", json={"roomId": "room5"}).status_code == 429
+    assert client.post("/api/rooms", json={"roomId": "room0"}).status_code == 200
+    assert client.post("/api/rooms").status_code == 429
+
+
+def test_room_creation_limit_is_per_ip(client):
+    for i in range(5):
+        response = client.post(
+            "/api/rooms", json={"roomId": f"a{i}"}, headers={"X-Forwarded-For": "1.2.3.4"}
+        )
+        assert response.status_code == 200
+    assert client.post(
+        "/api/rooms", json={"roomId": "a5"}, headers={"X-Forwarded-For": "1.2.3.4"}
+    ).status_code == 429
+    assert client.post(
+        "/api/rooms", json={"roomId": "b0"}, headers={"X-Forwarded-For": "5.6.7.8"}
+    ).status_code == 200
+
+
 def test_history_returns_updates_after_seq(client, storage):
     storage.ensure_room("demo")
     first = storage.append_update("demo", "Zmlyc3Q=")

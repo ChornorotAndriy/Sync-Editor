@@ -44,11 +44,22 @@ async def health():
     return {"status": "ok"}
 
 
+def client_ip(conn) -> str:
+    forwarded = conn.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if forwarded:
+        return forwarded
+    return conn.client.host if conn.client else "unknown"
+
+
 @router.post("/rooms")
 async def create_room(request: Request, body: RoomCreate | None = None):
     requested_id = body.roomId if body is not None else None
-    room = request.app.state.storage.create_room(requested_id)
-    return room
+    storage = request.app.state.storage
+    if requested_id is not None and storage.room_exists(requested_id):
+        return storage.get_room(requested_id)
+    if not request.app.state.room_limiter.allow(client_ip(request)):
+        raise HTTPException(status_code=429, detail="слишком много новых комнат, попробуйте позже")
+    return storage.create_room(requested_id)
 
 
 @router.get("/rooms/{room_id}")

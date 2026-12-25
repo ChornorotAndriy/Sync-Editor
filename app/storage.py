@@ -1,8 +1,11 @@
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+MAX_ROOM_BYTES = 128 * 1024 * 1024
+ROOM_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS rooms (
@@ -32,13 +35,15 @@ def _now():
 
 
 class Storage:
-    def __init__(self, db_path):
+    def __init__(self, db_path, max_room_bytes=MAX_ROOM_BYTES):
         self._db_path = Path(db_path)
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self._db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         self._closed = False
+        self.max_room_bytes = max_room_bytes
+        self._room_bytes = {}
         with self._lock:
             self._conn.executescript(SCHEMA)
             self._conn.commit()
@@ -64,6 +69,26 @@ class Storage:
         self.ensure_room(room_id)
         return self.get_room(room_id)
 
+    def room_exists(self, room_id):
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT 1 FROM rooms WHERE id = ?", (room_id,)
+            ).fetchone()
+        return row is not None
+
+    def _bytes_locked(self, room_id):
+        if room_id not in self._room_bytes:
+            row = self._conn.execute(
+                "SELECT COALESCE(SUM(LENGTH(update_base64)), 0) AS size FROM updates WHERE room_id = ?",
+                (room_id,),
+            ).fetchone()
+            self._room_bytes[room_id] = row["size"]
+        return self._room_bytes[room_id]
+
+    def room_bytes(self, room_id):
+        with self._lock:
+            return self._bytes_locked(room_id)
+
     def get_room(self, room_id):
         with self._lock:
             row = self._conn.execute(
@@ -88,6 +113,7 @@ class Storage:
                 "INSERT INTO updates(room_id, seq, update_base64, created_at) VALUES (?, ?, ?, ?)",
                 (room_id, seq, update_base64, _now()),
             )
+            self._room_bytes[room_id] = self._bytes_locked(room_id) + len(update_base64)
             self._conn.commit()
         return seq
 
@@ -126,6 +152,29 @@ class Storage:
                 (room_id, gist_id, html_url, owner, _now()),
             )
             self._conn.commit()
+
+    def cleanup_old_rooms(self, max_age_seconds):
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=max_age_seconds)).isoformat()
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT rooms.id FROM rooms
+                LEFT JOIN (
+                    SELECT room_id, MAX(created_at) AS last_activity
+                    FROM updates GROUP BY room_id
+                ) activity ON activity.room_id = rooms.id
+                WHERE COALESCE(activity.last_activity, rooms.created_at) < ?
+                """,
+                (cutoff,),
+            ).fetchall()
+            for row in rows:
+                room_id = row["id"]
+                self._conn.execute("DELETE FROM updates WHERE room_id = ?", (room_id,))
+                self._conn.execute("DELETE FROM gists WHERE room_id = ?", (room_id,))
+                self._conn.execute("DELETE FROM rooms WHERE id = ?", (room_id,))
+                self._room_bytes.pop(room_id, None)
+            self._conn.commit()
+        return len(rows)
 
     def get_gist(self, room_id):
         with self._lock:
