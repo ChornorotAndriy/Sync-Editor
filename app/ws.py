@@ -5,7 +5,7 @@ import logging
 from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
-from .api import HISTORY_DEFAULT_LIMIT, client_ip
+from .api import HISTORY_DEFAULT_LIMIT, SESSION_COOKIE, client_ip, display_name
 
 router = APIRouter()
 
@@ -48,8 +48,15 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
         await websocket.close(code=1002)
         return
 
+    session = state.sessions.get(websocket.cookies.get(SESSION_COOKIE))
+    if session is None:
+        await websocket.close(code=1008, reason="нужен вход через GitHub")
+        return
+
     client_id = str(hello["clientId"])
     user = hello.get("user") or {}
+    if isinstance(user, dict):
+        user["name"] = display_name(session, user.get("name"))
     try:
         last_seq = int(hello.get("lastSeq") or 0)
     except (TypeError, ValueError):
@@ -100,6 +107,7 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
                 user = message.get("user")
                 if not isinstance(user, dict):
                     continue
+                user["name"] = display_name(session, user.get("name"))
                 state.presence.update(room_id, client_id, user)
                 state.rooms.add_client(room_id, client_id, websocket, user)
                 await broadcast_presence_list(state, room_id)

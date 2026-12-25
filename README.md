@@ -70,8 +70,11 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 - REST API: `GET /user`, `POST /gists`, `PATCH /gists/{id}`.
 
 Нужны переменные окружения `GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET` — как завести OAuth-приложение
-и какой callback URL указать, описано в [docs/github-setup.md](docs/github-setup.md). Без них комната
-редактируется как раньше, просто кнопка экспорта не сработает.
+и какой callback URL указать, описано в [docs/github-setup.md](docs/github-setup.md).
+
+Вход через GitHub обязателен: без сессии страницы редактора редиректят на вход, а REST и WebSocket
+закрыты (401 / close 1008). Имя участника в списке отображается как «введённое имя (ник GitHub)»;
+если имя не введено — просто ник GitHub.
 
 Если у приложения включено «Expire user authorization tokens», сервер сам обновляет токен по
 `refresh_token` перед экспортом; повторный вход нужен только когда обновление невозможно.

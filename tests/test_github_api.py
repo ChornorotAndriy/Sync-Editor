@@ -234,6 +234,7 @@ def test_gist_owned_by_another_user_is_recreated(github_client, recorder):
 
 
 def test_room_without_gist_returns_null(github_client):
+    sign_in(github_client)
     assert github_client.get("/api/rooms/demo/gist").json() == {"gist": None}
 
 

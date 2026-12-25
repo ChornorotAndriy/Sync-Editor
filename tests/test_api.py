@@ -110,7 +110,37 @@ def test_presence_roundtrip(client):
     assert client.post("/api/rooms/demo/presence", json=body).json() == {"ok": True}
 
     users = client.get("/api/rooms/demo/presence").json()["users"]
-    assert users == [{"clientId": "c1", "name": "Andriy", "color": "#ff0000"}]
+    assert users == [{"clientId": "c1", "name": "Andriy (ChornorotAndriy)", "color": "#ff0000"}]
+
+
+def test_presence_name_defaults_to_github_login(client):
+    body = {"clientId": "c1", "user": {"name": "", "color": "#ff0000"}}
+    client.post("/api/rooms/demo/presence", json=body)
+
+    users = client.get("/api/rooms/demo/presence").json()["users"]
+    assert users[0]["name"] == "ChornorotAndriy"
+
+
+def test_endpoints_require_session(anon_client):
+    assert anon_client.post("/api/rooms").status_code == 401
+    assert anon_client.get("/api/rooms/demo").status_code == 401
+    assert anon_client.get("/api/rooms/demo/history").status_code == 401
+    assert anon_client.get("/api/rooms/demo/presence").status_code == 401
+    assert anon_client.post(
+        "/api/rooms/demo/presence", json={"clientId": "c1", "user": {"name": "A", "color": "#fff"}}
+    ).status_code == 401
+    assert anon_client.get("/api/rooms/demo/poll", params={"timeout": 1}).status_code == 401
+    assert anon_client.get("/api/rooms/demo/gist").status_code == 401
+
+
+def test_pages_redirect_anonymous_to_login(anon_client):
+    response = anon_client.get("/", follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"] == "/api/github/login"
+
+    response = anon_client.get("/room/demo", follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"] == "/api/github/login?room=demo"
 
 
 def test_poll_returns_existing_updates_without_waiting(client, storage):
