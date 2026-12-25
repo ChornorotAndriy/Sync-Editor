@@ -1,3 +1,5 @@
+import time
+
 import httpx
 import pytest
 
@@ -19,19 +21,55 @@ def test_authorize_url_carries_client_scope_and_state():
     assert "redirect_uri=http%3A%2F%2F127.0.0.1%3A8000%2Fapi%2Fgithub%2Fcallback" in url
 
 
-def test_exchange_code_sends_secret_and_returns_token():
+def test_exchange_code_sends_secret_and_returns_credentials():
     seen = {}
 
     def handler(request):
         seen["url"] = str(request.url)
         seen["body"] = request.content.decode()
-        return httpx.Response(200, json={"access_token": "tok-1"})
+        return httpx.Response(
+            200, json={"access_token": "tok-1", "refresh_token": "ref-1", "expires_in": 28800}
+        )
 
-    token = client_with(handler).exchange_code("code-1", "http://localhost/cb")
-    assert token == "tok-1"
+    credentials = client_with(handler).exchange_code("code-1", "http://localhost/cb")
+    assert credentials["token"] == "tok-1"
+    assert credentials["refresh_token"] == "ref-1"
+    assert credentials["expires_at"] > time.time()
     assert seen["url"] == "https://github.com/login/oauth/access_token"
     assert "client_secret=client-secret" in seen["body"]
     assert "code=code-1" in seen["body"]
+
+
+def test_credentials_without_expiry_have_no_deadline():
+    client = client_with(lambda request: httpx.Response(200, json={"access_token": "tok-1"}))
+    credentials = client.exchange_code("code-1", "http://localhost/cb")
+    assert credentials["expires_at"] is None
+    assert credentials["refresh_token"] is None
+
+
+def test_refresh_sends_grant_type_and_returns_new_credentials():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = request.content.decode()
+        return httpx.Response(
+            200, json={"access_token": "tok-2", "refresh_token": "ref-2", "expires_in": 28800}
+        )
+
+    credentials = client_with(handler).refresh("ref-1")
+    assert credentials["token"] == "tok-2"
+    assert credentials["refresh_token"] == "ref-2"
+    assert "grant_type=refresh_token" in seen["body"]
+    assert "refresh_token=ref-1" in seen["body"]
+    assert "client_secret=client-secret" in seen["body"]
+
+
+def test_refresh_reports_github_error():
+    client = client_with(
+        lambda request: httpx.Response(200, json={"error_description": "refresh token expired"})
+    )
+    with pytest.raises(GitHubError, match="refresh token expired"):
+        client.refresh("ref-1")
 
 
 def test_exchange_code_reports_github_error_description():

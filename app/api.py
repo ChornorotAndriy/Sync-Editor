@@ -1,4 +1,5 @@
 import secrets
+import time
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
@@ -11,6 +12,7 @@ router = APIRouter(prefix="/api")
 POLL_TIMEOUT_MAX_SECONDS = 55.0
 SESSION_COOKIE = "sync_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
+TOKEN_REFRESH_SKEW_SECONDS = 60
 
 
 class RoomCreate(BaseModel):
@@ -102,6 +104,23 @@ def _require_session(request: Request):
     return session
 
 
+def _access_token(app_state, session):
+    expires_at = session.get("expires_at")
+    if expires_at is None or time.time() + TOKEN_REFRESH_SKEW_SECONDS < expires_at:
+        return session["token"]
+    refresh_token = session.get("refresh_token")
+    if not refresh_token:
+        raise HTTPException(status_code=401, detail="токен истёк, нужен повторный вход через GitHub")
+    try:
+        credentials = app_state.github.refresh(refresh_token)
+    except GitHubError as error:
+        raise HTTPException(
+            status_code=401, detail="не удалось обновить токен, нужен повторный вход через GitHub"
+        ) from error
+    session.update(credentials)
+    return session["token"]
+
+
 @router.get("/github/login")
 async def github_login(request: Request):
     state = request.app.state
@@ -118,13 +137,13 @@ async def github_callback(request: Request, code: str, state: str):
         raise HTTPException(status_code=400, detail="неизвестный state")
     app_state.oauth_states.discard(state)
     try:
-        token = app_state.github.exchange_code(code, _redirect_uri(request))
-        login = app_state.github.user_login(token)
+        credentials = app_state.github.exchange_code(code, _redirect_uri(request))
+        login = app_state.github.user_login(credentials["token"])
     except GitHubError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
 
     session_id = secrets.token_urlsafe(32)
-    app_state.sessions[session_id] = {"token": token, "login": login}
+    app_state.sessions[session_id] = {"login": login, **credentials}
     response = RedirectResponse("/", status_code=302)
     response.set_cookie(
         SESSION_COOKIE,
@@ -150,15 +169,16 @@ async def get_gist(request: Request, room_id: str):
 async def export_gist(request: Request, room_id: str, body: GistExport):
     session = _require_session(request)
     state = request.app.state
+    token = _access_token(state, session)
     state.storage.ensure_room(room_id)
     existing = state.storage.get_gist(room_id)
     filename = body.filename or f"{room_id}.md"
     try:
         if existing is not None and existing["owner"] == session["login"]:
-            gist = state.github.update_gist(session["token"], existing["id"], filename, body.content)
+            gist = state.github.update_gist(token, existing["id"], filename, body.content)
         else:
             gist = state.github.create_gist(
-                session["token"], filename, body.content, f"Sync Editor room {room_id}"
+                token, filename, body.content, f"Sync Editor room {room_id}"
             )
     except GitHubError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error

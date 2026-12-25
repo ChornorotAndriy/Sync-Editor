@@ -65,6 +65,9 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 и какой callback URL указать, описано в [docs/github-setup.md](docs/github-setup.md). Без них комната
 редактируется как раньше, просто кнопка экспорта не сработает.
 
+Если у приложения включено «Expire user authorization tokens», сервер сам обновляет токен по
+`refresh_token` перед экспортом; повторный вход нужен только когда обновление невозможно.
+
 Поддержка: [SUPPORT.md](SUPPORT.md).
 
 ## Структура проекта
