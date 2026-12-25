@@ -17,6 +17,13 @@ CREATE TABLE IF NOT EXISTS updates (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_updates_room_seq ON updates(room_id, seq);
+CREATE TABLE IF NOT EXISTS gists (
+    room_id TEXT PRIMARY KEY REFERENCES rooms(id),
+    gist_id TEXT NOT NULL,
+    html_url TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -100,3 +107,38 @@ class Storage:
                 (room_id,),
             ).fetchone()
         return row["seq"]
+
+    def save_gist(self, room_id, gist_id, html_url, owner):
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO rooms(id, created_at) VALUES (?, ?)",
+                (room_id, _now()),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO gists(room_id, gist_id, html_url, owner, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(room_id) DO UPDATE SET
+                    gist_id = excluded.gist_id,
+                    html_url = excluded.html_url,
+                    owner = excluded.owner,
+                    updated_at = excluded.updated_at
+                """,
+                (room_id, gist_id, html_url, owner, _now()),
+            )
+            self._conn.commit()
+
+    def get_gist(self, room_id):
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT gist_id, html_url, owner, updated_at FROM gists WHERE room_id = ?",
+                (room_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "id": row["gist_id"],
+            "url": row["html_url"],
+            "owner": row["owner"],
+            "updatedAt": row["updated_at"],
+        }

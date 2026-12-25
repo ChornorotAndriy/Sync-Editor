@@ -1,9 +1,16 @@
-from fastapi import APIRouter, Query, Request
+import secrets
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
+
+from .github import GitHubError
 
 router = APIRouter(prefix="/api")
 
 POLL_TIMEOUT_MAX_SECONDS = 55.0
+SESSION_COOKIE = "sync_session"
+SESSION_TTL_SECONDS = 12 * 60 * 60
 
 
 class RoomCreate(BaseModel):
@@ -18,6 +25,11 @@ class UserBody(BaseModel):
 class PresenceBody(BaseModel):
     clientId: str
     user: UserBody
+
+
+class GistExport(BaseModel):
+    content: str
+    filename: str = ""
 
 
 @router.get("/health")
@@ -76,3 +88,79 @@ async def poll(
     state = request.app.state
     updates = await state.poll.wait_updates(state.storage, room_id, after, timeout)
     return {"after": after, "updates": updates}
+
+
+def _redirect_uri(request: Request) -> str:
+    return str(request.url_for("github_callback"))
+
+
+def _require_session(request: Request):
+    session_id = request.cookies.get(SESSION_COOKIE)
+    session = request.app.state.sessions.get(session_id) if session_id else None
+    if session is None:
+        raise HTTPException(status_code=401, detail="нужен вход через GitHub")
+    return session
+
+
+@router.get("/github/login")
+async def github_login(request: Request):
+    state = request.app.state
+    oauth_state = secrets.token_urlsafe(16)
+    state.oauth_states.add(oauth_state)
+    url = state.github.authorize_url(oauth_state, _redirect_uri(request))
+    return RedirectResponse(url, status_code=302)
+
+
+@router.get("/github/callback")
+async def github_callback(request: Request, code: str, state: str):
+    app_state = request.app.state
+    if state not in app_state.oauth_states:
+        raise HTTPException(status_code=400, detail="неизвестный state")
+    app_state.oauth_states.discard(state)
+    try:
+        token = app_state.github.exchange_code(code, _redirect_uri(request))
+        login = app_state.github.user_login(token)
+    except GitHubError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+    session_id = secrets.token_urlsafe(32)
+    app_state.sessions[session_id] = {"token": token, "login": login}
+    response = RedirectResponse("/", status_code=302)
+    response.set_cookie(
+        SESSION_COOKIE,
+        session_id,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
+
+
+@router.get("/github/me")
+async def github_me(request: Request):
+    return {"login": _require_session(request)["login"]}
+
+
+@router.get("/rooms/{room_id}/gist")
+async def get_gist(request: Request, room_id: str):
+    return {"gist": request.app.state.storage.get_gist(room_id)}
+
+
+@router.post("/rooms/{room_id}/gist")
+async def export_gist(request: Request, room_id: str, body: GistExport):
+    session = _require_session(request)
+    state = request.app.state
+    state.storage.ensure_room(room_id)
+    existing = state.storage.get_gist(room_id)
+    filename = body.filename or f"{room_id}.md"
+    try:
+        if existing is not None and existing["owner"] == session["login"]:
+            gist = state.github.update_gist(session["token"], existing["id"], filename, body.content)
+        else:
+            gist = state.github.create_gist(
+                session["token"], filename, body.content, f"Sync Editor room {room_id}"
+            )
+    except GitHubError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    state.storage.save_gist(room_id, gist["id"], gist["url"], session["login"])
+    return {"gist": state.storage.get_gist(room_id)}
