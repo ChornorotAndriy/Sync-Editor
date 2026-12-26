@@ -1,9 +1,15 @@
-export const createEditor = (textarea, { onLocalChange }) => {
+import { bindLanguage } from "./language.js"
+
+export const createEditor = (textarea, { doc, onLocalChange }) => {
   const cm = window.CodeMirror.fromTextArea(textarea, {
+    mode: "text/plain",
+    theme: "sync",
+    lineNumbers: true,
     lineWrapping: true,
     readOnly: "nocursor",
   })
 
+  const disposeLanguage = bindLanguage(cm, document.querySelector("[data-language]"), doc)
   let applyingRemote = false
 
   cm.on("changes", (instance, changes) => {
@@ -69,5 +75,5 @@ export const createEditor = (textarea, { onLocalChange }) => {
   const focus = () => cm.focus()
   const getText = () => cm.getValue()
 
-  return { applyRemoteDelta, setText, setReadOnly, focus, getText }
+  return { applyRemoteDelta, setText, setReadOnly, focus, getText, disposeLanguage }
 }

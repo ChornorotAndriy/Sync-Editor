@@ -124,7 +124,7 @@ body:has(.editor-wrap[hidden]) .topbar{
 .users .dot{width:9px;height:9px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.4)}
 .users li>span+span{min-width:0;overflow-wrap:anywhere}
 .github{grid-area:github;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
-.github a,.github button{
+.github a,.github button,.github select{
   display:inline-flex;
   align-items:center;
   min-height:36px;
@@ -140,12 +140,19 @@ body:has(.editor-wrap[hidden]) .topbar{
   cursor:pointer;
   transition:background-color .12s linear,border-color .12s linear;
 }
-.github a:hover,.github button:hover{background:#17171b;border-color:#4a4a54}
+.github select{
+  color-scheme:dark;
+  width:164px;
+  padding:0 8px;
+  border-radius:0;
+}
+.github select option{background:var(--canvas)}
+.github a:hover,.github button:hover,.github select:hover{background:#17171b;border-color:#4a4a54}
 .github [data-github-save]{background:var(--red);border-color:var(--red);color:#fff;font-weight:500}
 .github [data-github-save]:hover{background:var(--red-dark);border-color:var(--red-dark)}
 .github [data-github-link]{color:var(--chalk-soft)}
 .github [data-github-logout]{border-color:transparent;color:var(--chalk-soft)}
-.github a:focus-visible,.github button:focus-visible{outline:2px solid var(--red-bright);outline-offset:2px}
+.github a:focus-visible,.github button:focus-visible,.github select:focus-visible{outline:2px solid var(--red-bright);outline-offset:2px}
 .workspace{
   flex:1 1 auto;
   min-height:0;
@@ -236,16 +243,33 @@ body:has(.editor-wrap[hidden]) .topbar{
   font-size:16px;
   line-height:1.7;
 }
+.cm-s-sync .CodeMirror-gutters{
+  background:var(--canvas);
+  border-right:1px solid var(--line);
+}
+.cm-s-sync .CodeMirror-linenumber{
+  padding:0 clamp(8px,1.2vw,16px);
+  color:#909098;
+}
+.cm-s-sync .cm-keyword,.cm-s-sync .cm-tag,.cm-s-sync .cm-header{color:#ff7069}
+.cm-s-sync .cm-operator{color:#ff9890}
+.cm-s-sync .cm-def,.cm-s-sync .cm-builtin,.cm-s-sync .cm-qualifier{color:#ffcfad}
+.cm-s-sync .cm-property,.cm-s-sync .cm-attribute,.cm-s-sync .cm-link{color:#c6d6ed}
+.cm-s-sync .cm-type,.cm-s-sync .cm-variable-3,.cm-s-sync .cm-meta{color:#dfbaf2}
+.cm-s-sync .cm-number,.cm-s-sync .cm-atom{color:#ffae80}
+.cm-s-sync .cm-string,.cm-s-sync .cm-string-2{color:#bbdcb5}
+.cm-s-sync .cm-comment,.cm-s-sync .cm-quote{color:var(--chalk-soft)}
+.cm-s-sync .cm-error{text-decoration:underline wavy var(--red-bright)}
 .editor-wrap .CodeMirror-lines{padding:clamp(18px,2.4vw,28px) 0}
 .editor-wrap .CodeMirror pre.CodeMirror-line,
-.editor-wrap .CodeMirror pre.CodeMirror-line-like{padding:0 clamp(16px,2.6vw,34px)}
+.editor-wrap .CodeMirror pre.CodeMirror-line-like{padding:0 clamp(10px,1.4vw,20px)}
 .editor-wrap .CodeMirror-cursor{border-left:2px solid var(--red-bright)}
 .editor-wrap .CodeMirror-selected{background:#4d1220}
 .editor-wrap .CodeMirror-line::selection,
-.editor-wrap .CodeMirror-line>span::selection{background:#4d1220;color:var(--chalk)}
+.editor-wrap .CodeMirror-line span::selection{background:#4d1220;color:var(--chalk)}
 .editor-wrap .CodeMirror-line::-moz-selection,
-.editor-wrap .CodeMirror-line>span::-moz-selection{background:#4d1220;color:var(--chalk)}
-@media (max-width:860px){
+.editor-wrap .CodeMirror-line span::-moz-selection{background:#4d1220;color:var(--chalk)}
+@media (max-width:1100px){
   .topbar{
     grid-template-columns:auto minmax(0,1fr);
     grid-template-areas:"brand github" "room room" "status users";
@@ -253,12 +277,13 @@ body:has(.editor-wrap[hidden]) .topbar{
   }
   .users{max-width:none;max-height:40px;justify-content:flex-end}
 }
-@media (max-width:620px){
+@media (max-width:680px){
   .topbar{grid-template-areas:"brand status" "room room" "github github" "users users"}
   .brand{font-size:19px}
   .status{justify-content:flex-end}
   .github{justify-content:flex-start}
-  .github a,.github button{min-height:40px}
+  .github a,.github button,.github select{min-height:40px}
+  .github select{flex:1 1 144px;min-width:144px}
   .users{justify-content:flex-start;max-height:64px}
 }
 @media (max-height:620px){
