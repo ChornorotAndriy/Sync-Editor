@@ -45,6 +45,7 @@ class Storage:
         self.max_room_bytes = max_room_bytes
         self._room_bytes = {}
         with self._lock:
+            self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(SCHEMA)
             self._conn.commit()
 
