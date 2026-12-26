@@ -14,6 +14,12 @@
       Sync Editor
     </div>
     <div class="room-label" data-room-label>—</div>
+    <div class="room-nav">
+      <select data-room-select aria-label="Переключить комнату" autocomplete="off"></select>
+      <button type="button" data-room-create aria-label="Создать комнату" title="Создать комнату">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M2 9h14M9 2v14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      </button>
+    </div>
     <div class="status" data-status="offline" role="status">offline</div>
     <ul class="users" data-users aria-label="Участники комнаты"></ul>
     <div class="github">
@@ -27,7 +33,7 @@
   </header>
   <main class="workspace">
     <div class="error-banner" data-error role="alert" hidden></div>
-    <div class="join-overlay" data-join>
+    <div class="join-overlay" data-join hidden>
       <form class="join-form" data-join-form>
         <p class="join-lead">Имя увидят другие участники комнаты</p>
         <label for="join-name">Ваше имя</label>
@@ -73,6 +79,6 @@
   <script defer src="/static/vendor/codemirror/mode/sql/sql.js"></script>
   <script defer src="/static/vendor/codemirror/mode/markdown/markdown.js"></script>
   <script defer src="/static/vendor/codemirror/mode/yaml/yaml.js"></script>
-  <script type="module" src="/static/js/app.js?v=20261226-5"></script>
+  <script type="module" src="/static/js/app.js?v=20261226-6"></script>
 </body>
 </html>

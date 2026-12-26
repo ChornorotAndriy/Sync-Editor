@@ -13,39 +13,28 @@ import {
 import { createEditor } from "./editor.js"
 import { createGitHubActions } from "./github.js"
 import { askJoinName, hideError, setRoom, setStatus, setUsers, showError } from "./ui.js"
-import { parseRoomId, fromBase64, toBase64, readPreference, savePreference } from "./utils.js"
-
-const LAST_ROOM_KEY = "sync_last_room"
-const ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+import { bindRooms, lastRoom, takeSwitch } from "./rooms.js"
+import { parseRoomId, fromBase64, toBase64 } from "./utils.js"
 
 const wsUrl = (roomId) => {
   const protocol = window.location.protocol === "https:" ? "wss://" : "ws://"
   return protocol + window.location.host + "/ws/" + encodeURIComponent(roomId)
 }
 
-const savedRoom = () => {
-  const roomId = readPreference(LAST_ROOM_KEY)
-  return roomId !== null && ROOM_ID_PATTERN.test(roomId) ? roomId : null
-}
-
 const start = async () => {
-  let roomId = parseRoomId()
   try {
-    if (roomId === null) {
-      roomId = savedRoom()
-    }
+    const [user] = await Promise.all([getGitHubUser().catch(() => null), initLoro()])
+    let roomId = parseRoomId() ?? lastRoom(user?.login)
     if (roomId === null) {
       roomId = (await createRoom()).roomId
     }
     window.history.replaceState(null, "", "/room/" + encodeURIComponent(roomId))
-    savePreference(LAST_ROOM_KEY, roomId)
     setRoom(roomId)
     hideError()
 
-    const [user] = await Promise.all([getGitHubUser().catch(() => null), initLoro()])
     const { doc, text } = createDoc(null)
 
-    const name = await askJoinName(user?.login)
+    const name = takeSwitch(user?.login, roomId) ?? await askJoinName(user?.login)
 
     const editorEl = document.querySelector("[data-editor]")
     const editorWrapEl = document.querySelector(".editor-wrap")
@@ -155,6 +144,14 @@ const start = async () => {
       },
     })
 
+    bindRooms({
+      login: user?.login,
+      roomId,
+      name,
+      hasPendingUpdates: connection.hasPendingUpdates,
+      onError: showError,
+    })
+
     const github = createGitHubActions({
       roomId,
       getText: () => text.toString(),
@@ -185,5 +182,9 @@ const start = async () => {
     showError("Не удалось запустить редактор: " + message)
   }
 }
+
+window.addEventListener("pageshow", event => {
+  if (event.persisted) window.location.reload()
+})
 
 start()
