@@ -11,7 +11,7 @@ import {
   onRemoteTextChanges,
 } from "./loro.js"
 import { createEditor } from "./editor.js"
-import { createGitHubExport } from "./github.js"
+import { createGitHubActions } from "./github.js"
 import { askJoinName, hideError, setRoom, setStatus, setUsers, showError } from "./ui.js"
 import { parseRoomId, fromBase64, toBase64, readPreference, savePreference } from "./utils.js"
 
@@ -50,21 +50,6 @@ const start = async () => {
     const editorEl = document.querySelector("[data-editor]")
     const editorWrapEl = document.querySelector(".editor-wrap")
 
-    const editor = createEditor(editorEl, {
-      doc,
-      onLocalChange: (edits) => {
-        for (const edit of edits) {
-          if (edit.removedText.length > 0) {
-            text.delete(edit.offset, edit.removedText.length)
-          }
-          if (edit.insertedText.length > 0) {
-            text.insert(edit.offset, edit.insertedText)
-          }
-        }
-        commit(doc)
-      },
-    })
-
     let lastSeq = 0
     const applyIncoming = (entry) => {
       const imported = applyUpdate(doc, fromBase64(entry.update))
@@ -88,15 +73,22 @@ const start = async () => {
       after = history.updates[history.updates.length - 1].seq
     }
     editorWrapEl.hidden = false
+    const editor = createEditor(editorEl, {
+      doc,
+      onLocalChange: (edits) => {
+        for (const edit of edits) {
+          if (edit.removedText.length > 0) {
+            text.delete(edit.offset, edit.removedText.length)
+          }
+          if (edit.insertedText.length > 0) {
+            text.insert(edit.offset, edit.insertedText)
+          }
+        }
+        commit(doc)
+      },
+    })
     editor.setText(text.toString())
     const unsubscribeRemoteChanges = onRemoteTextChanges(doc, editor.applyRemoteDelta)
-
-    const githubExport = createGitHubExport({
-      roomId,
-      getText: () => text.toString(),
-      onError: showError,
-    })
-    githubExport.refresh(user)
 
     const poller = createPoller({
       roomId,
@@ -162,6 +154,14 @@ const start = async () => {
         }
       },
     })
+
+    const github = createGitHubActions({
+      roomId,
+      getText: () => text.toString(),
+      hasPendingUpdates: connection.hasPendingUpdates,
+      onError: showError,
+    })
+    github.refresh(user)
 
     const unsubscribeLocalUpdates = onLocalUpdates(doc, (bytes) => {
       connection.sendUpdate(presence.clientId, toBase64(bytes))

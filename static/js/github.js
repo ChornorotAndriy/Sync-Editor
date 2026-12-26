@@ -1,6 +1,8 @@
 import { exportGist, getRoomGist, logoutGitHub } from "./api.js"
+import { openGistImport } from "./gist-import.js"
 
 const loginEl = document.querySelector("[data-github-login]")
+const importEl = document.querySelector("[data-github-import]")
 const saveEl = document.querySelector("[data-github-save]")
 const linkEl = document.querySelector("[data-github-link]")
 const logoutEl = document.querySelector("[data-github-logout]")
@@ -14,10 +16,12 @@ const showLink = (gist) => {
   linkEl.hidden = false
 }
 
-export const createGitHubExport = ({ roomId, getText, onError }) => {
+export const createGitHubActions = ({ roomId, getText, hasPendingUpdates, onError }) => {
   loginEl.href = "/api/github/login?room=" + encodeURIComponent(roomId)
+  importEl.addEventListener("click", () => openGistImport(hasPendingUpdates))
 
   const refresh = async (user) => {
+    importEl.hidden = !user
     if (!user) {
       loginEl.hidden = false
       saveEl.hidden = true

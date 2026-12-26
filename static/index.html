@@ -19,6 +19,7 @@
     <div class="github">
       <select data-language aria-label="Язык для всей комнаты" title="Язык для всей комнаты"></select>
       <a data-github-login href="/api/github/login">Войти через GitHub</a>
+      <button type="button" data-github-import hidden>Импорт из Gist</button>
       <button type="button" data-github-save hidden>Сохранить в Gist</button>
       <a data-github-link href="#" target="_blank" rel="noopener" hidden>gist</a>
       <button type="button" data-github-logout hidden>Выйти</button>
@@ -39,6 +40,24 @@
       <textarea id="editor" data-editor aria-label="Текст комнаты"></textarea>
     </div>
   </main>
+  <dialog class="gist-dialog" aria-labelledby="gist-title" aria-describedby="gist-hint">
+    <form class="join-form" autocomplete="off">
+      <h2 id="gist-title">Импорт из Gist</h2>
+      <p id="gist-hint">Копия файла откроется в новой комнате. Текущий документ и исходный gist останутся без изменений.</p>
+      <label for="gist-url">Ссылка на GitHub Gist</label>
+      <input id="gist-url" type="url" placeholder="https://gist.github.com/…" spellcheck="false" autocapitalize="none" autofocus required>
+      <div data-gist-files hidden>
+        <label for="gist-file">Файл для импорта</label>
+        <select id="gist-file"></select>
+        <p data-gist-note hidden></p>
+      </div>
+      <p role="alert" hidden></p>
+      <div class="gist-actions">
+        <button type="button">Отмена</button>
+        <button type="submit">Показать файлы</button>
+      </div>
+    </form>
+  </dialog>
   <script defer src="/static/vendor/codemirror/codemirror.js"></script>
   <script defer src="/static/vendor/codemirror/addon/mode/simple.js"></script>
   <script defer src="/static/vendor/codemirror/mode/meta.js"></script>
@@ -54,6 +73,6 @@
   <script defer src="/static/vendor/codemirror/mode/sql/sql.js"></script>
   <script defer src="/static/vendor/codemirror/mode/markdown/markdown.js"></script>
   <script defer src="/static/vendor/codemirror/mode/yaml/yaml.js"></script>
-  <script type="module" src="/static/js/app.js?v=20261226-4"></script>
+  <script type="module" src="/static/js/app.js?v=20261226-5"></script>
 </body>
 </html>

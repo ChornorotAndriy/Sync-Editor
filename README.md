@@ -4,7 +4,7 @@
 
 Стек: **FastAPI** (Python) + **Vanilla JS** + **Loro** (CRDT, WASM) + **CodeMirror 5**.
 
-Документ комнаты можно сохранить в свой GitHub Gist: вход через GitHub OAuth и экспорт через REST API GitHub.
+Из GitHub Gist можно открыть файл в новой комнате. Документ комнаты можно сохранить в свой gist.
 
 ## Как это работает
 
@@ -62,14 +62,28 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 
 ## Интеграция с GitHub
 
-В шапке редактора есть вход через GitHub и кнопка «Сохранить в Gist». После входа текст комнаты
-уходит в **приватный gist** твоего аккаунта; повторное нажатие обновляет тот же gist, а ссылка на
-него появляется рядом с кнопкой.
+**Импорт из Gist**
+
+1. Войдите в комнату и нажмите «Импорт из Gist» в шапке редактора.
+2. Вставьте ссылку вида `https://gist.github.com/имя/id` и нажмите «Показать файлы».
+3. Выберите один файл и нажмите «Создать комнату». После входа в новую комнату можно редактировать копию.
+
+Подходят текстовые файлы UTF-8 до 1 МиБ, которые GitHub вернул целиком. Просмотр списка файлов
+не расходует лимит комнат. Редактор выбирает подсветку по языку из GitHub или имени файла.
+Если язык неизвестен, используется режим «Авто». Переводы строк приводятся к LF.
+
+Текущая комната и исходный gist сохраняются без изменений. Ссылка на новую комнату даёт другим
+вошедшим участникам доступ к копии, даже если исходный gist был секретным.
+
+**Сохранить в Gist**
+
+Первое нажатие создаёт отдельный секретный gist в вашем аккаунте. Ссылка появится рядом с кнопкой.
+Повторное сохранение из той же комнаты под тем же аккаунтом обновляет этот gist.
 
 Что используется из GitHub:
 
 - OAuth: `https://github.com/login/oauth/authorize` и `https://github.com/login/oauth/access_token`, scope `gist`;
-- REST API: `GET /user`, `POST /gists`, `PATCH /gists/{id}`.
+- REST API: `GET /user`, `GET /gists/{id}`, `POST /gists`, `PATCH /gists/{id}`.
 
 Нужны переменные окружения `GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET` — как завести OAuth-приложение
 и какой callback URL указать, описано в [docs/github-setup.md](docs/github-setup.md).
@@ -79,7 +93,7 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 если имя не введено — просто ник GitHub.
 
 Если у приложения включено «Expire user authorization tokens», сервер сам обновляет токен по
-`refresh_token` перед экспортом; повторный вход нужен только когда обновление невозможно.
+`refresh_token` перед импортом или экспортом. Повторный вход нужен, если обновление невозможно.
 
 Поддержка: [SUPPORT.md](SUPPORT.md).
 
@@ -103,7 +117,7 @@ Sync-Editor/
 │   └── github.py           # GitHub OAuth и работа с Gist API (GitHubClient)
 ├── static/                 # фронтенд
 │   ├── index.html          # страница редактора
-│   ├── js/                 # модули: app, ui, editor, loro, api, ws, polling, presence, github, utils
+│   ├── js/                 # модули: app, ui, editor, language, loro, api, ws, polling, presence, github, gist-import, utils
 │   └── vendor/             # сторонние библиотеки (codemirror, loro)
 ├── tests/                  # pytest: REST, WebSocket, presence, rooms, GitHub
 ├── docs/github-setup.md    # как завести OAuth-приложение и настроить экспорт
@@ -123,7 +137,7 @@ Sync-Editor/
 | Метод | Путь | Описание |
 |-------|------|----------|
 | GET | `/api/health` | health check |
-| POST | `/api/rooms` | создать комнату, вернуть `{roomId, createdAt}` |
+| POST | `/api/rooms` | создать комнату, вернуть `{roomId, createdAt}`. Для импорта передать `initialUpdates` (1–18 обновлений Loro в base64) без `roomId` |
 | GET | `/api/rooms/{room_id}` | информация о комнате + число подключённых клиентов |
 | GET | `/api/rooms/{room_id}/history?after=0&limit=200` | updates после seq `after` страницами (`limit` до 1000) |
 | GET | `/api/rooms/{room_id}/presence` | список пользователей комнаты |
@@ -132,6 +146,7 @@ Sync-Editor/
 | GET | `/api/github/login` | редирект на GitHub OAuth (scope `gist`) |
 | GET | `/api/github/callback?code&state` | обмен кода на токен, сессия в cookie `sync_session` |
 | GET | `/api/github/me` | логин вошедшего пользователя, 401 без сессии |
+| POST | `/api/github/gist/files` | по `{url}` получить `{files, truncated}` без создания комнаты. У недоступных файлов `content: null` |
 | GET | `/api/rooms/{room_id}/gist` | ссылка на gist комнаты или `null` |
 | POST | `/api/rooms/{room_id}/gist` | сохранить текст комнаты в gist (`{content, filename}`), 401 без сессии |
 
