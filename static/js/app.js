@@ -51,6 +51,7 @@ const start = async () => {
     const editorWrapEl = document.querySelector(".editor-wrap")
 
     const editor = createEditor(editorEl, {
+      doc,
       onLocalChange: (edits) => {
         for (const edit of edits) {
           if (edit.removedText.length > 0) {
@@ -172,6 +173,7 @@ const start = async () => {
     editor.focus()
 
     window.addEventListener("beforeunload", () => {
+      editor.disposeLanguage()
       unsubscribeRemoteChanges()
       unsubscribeLocalUpdates()
       presence.stop()

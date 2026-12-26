@@ -17,6 +17,7 @@
     <div class="status" data-status="offline" role="status">offline</div>
     <ul class="users" data-users aria-label="Участники комнаты"></ul>
     <div class="github">
+      <select data-language aria-label="Язык для всей комнаты" title="Язык для всей комнаты"></select>
       <a data-github-login href="/api/github/login">Войти через GitHub</a>
       <button type="button" data-github-save hidden>Сохранить в Gist</button>
       <a data-github-link href="#" target="_blank" rel="noopener" hidden>gist</a>
@@ -38,7 +39,21 @@
       <textarea id="editor" data-editor aria-label="Текст комнаты"></textarea>
     </div>
   </main>
-  <script src="/static/vendor/codemirror/codemirror.js"></script>
-  <script type="module" src="/static/js/app.js?v=20261226-3"></script>
+  <script defer src="/static/vendor/codemirror/codemirror.js"></script>
+  <script defer src="/static/vendor/codemirror/addon/mode/simple.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/meta.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/javascript/javascript.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/python/python.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/clike/clike.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/xml/xml.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/css/css.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/htmlmixed/htmlmixed.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/php/php.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/go/go.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/rust/rust.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/sql/sql.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/markdown/markdown.js"></script>
+  <script defer src="/static/vendor/codemirror/mode/yaml/yaml.js"></script>
+  <script type="module" src="/static/js/app.js?v=20261226-4"></script>
 </body>
 </html>
