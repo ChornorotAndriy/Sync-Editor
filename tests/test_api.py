@@ -173,3 +173,7 @@ def test_index_and_room_pages_are_served(client):
 
 def test_static_assets_are_served(client):
     assert client.get("/static/js/app.js").status_code == 200
+    assert 'href="/static/style.css"' in client.get("/").text
+    style = client.get("/static/style.css")
+    assert style.status_code == 200
+    assert style.headers["content-type"].startswith("text/css")
