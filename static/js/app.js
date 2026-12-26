@@ -8,6 +8,7 @@ import {
   applyUpdate,
   commit,
   onLocalUpdates,
+  onRemoteTextChanges,
 } from "./loro.js"
 import { createEditor } from "./editor.js"
 import { createGitHubExport } from "./github.js"
@@ -64,9 +65,6 @@ const start = async () => {
     })
 
     let lastSeq = 0
-    const syncEditorFromDoc = () => {
-      editor.setText(text.toString())
-    }
     const applyIncoming = (entry) => {
       const imported = applyUpdate(doc, fromBase64(entry.update))
       if (!imported) {
@@ -75,7 +73,6 @@ const start = async () => {
       if (entry.seq > lastSeq) {
         lastSeq = entry.seq
       }
-      syncEditorFromDoc()
     }
 
     let after = 0
@@ -89,7 +86,8 @@ const start = async () => {
       }
       after = history.updates[history.updates.length - 1].seq
     }
-    syncEditorFromDoc()
+    editor.setText(text.toString())
+    const unsubscribeRemoteChanges = onRemoteTextChanges(doc, editor.applyRemoteDelta)
 
     editorWrapEl.hidden = false
 
@@ -175,6 +173,7 @@ const start = async () => {
     editor.focus()
 
     window.addEventListener("beforeunload", () => {
+      unsubscribeRemoteChanges()
       unsubscribeLocalUpdates()
       presence.stop()
       connection.close()
