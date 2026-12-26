@@ -1,3 +1,5 @@
+import { readPreference, savePreference } from "./utils.js"
+
 const STATUS_LABELS = {
   online: "online",
   connecting: "подключение…",
@@ -59,10 +61,17 @@ export const hideJoin = () => {
   joinEl.hidden = true
 }
 
-export const askJoinName = () => new Promise((resolve) => {
+export const askJoinName = (login) => new Promise((resolve) => {
+  const key = login ? "sync_join_name:" + login : null
+  if (key && !joinNameEl.value) {
+    joinNameEl.value = (readPreference(key) || "").slice(0, joinNameEl.maxLength)
+  }
   const onSubmit = (event) => {
     event.preventDefault()
     const name = joinNameEl.value.trim()
+    if (key) {
+      savePreference(key, name)
+    }
     joinFormEl.removeEventListener("submit", onSubmit)
     hideJoin()
     resolve(name)

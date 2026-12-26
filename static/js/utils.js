@@ -11,6 +11,26 @@ export const randomColor = () => COLORS[Math.floor(Math.random() * COLORS.length
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+export const readPreference = (key) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+export const savePreference = (key, value) => {
+  try {
+    if (value) {
+      localStorage.setItem(key, value)
+    } else {
+      localStorage.removeItem(key)
+    }
+  } catch {
+    return
+  }
+}
+
 export const parseRoomId = () => {
   const match = window.location.pathname.match(/^\/room\/([^/?#]+)/)
   if (match === null) {

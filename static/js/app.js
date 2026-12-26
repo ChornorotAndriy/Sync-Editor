@@ -1,4 +1,4 @@
-import { createRoom, getHistory } from "./api.js"
+import { createRoom, getGitHubUser, getHistory } from "./api.js"
 import { createConnection } from "./ws.js"
 import { createPoller } from "./polling.js"
 import { createPresence } from "./presence.js"
@@ -13,7 +13,7 @@ import {
 import { createEditor } from "./editor.js"
 import { createGitHubExport } from "./github.js"
 import { askJoinName, hideError, setRoom, setStatus, setUsers, showError } from "./ui.js"
-import { parseRoomId, fromBase64, toBase64 } from "./utils.js"
+import { parseRoomId, fromBase64, toBase64, readPreference, savePreference } from "./utils.js"
 
 const LAST_ROOM_KEY = "sync_last_room"
 const ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -24,7 +24,7 @@ const wsUrl = (roomId) => {
 }
 
 const savedRoom = () => {
-  const roomId = localStorage.getItem(LAST_ROOM_KEY)
+  const roomId = readPreference(LAST_ROOM_KEY)
   return roomId !== null && ROOM_ID_PATTERN.test(roomId) ? roomId : null
 }
 
@@ -38,14 +38,14 @@ const start = async () => {
       roomId = (await createRoom()).roomId
     }
     window.history.replaceState(null, "", "/room/" + encodeURIComponent(roomId))
-    localStorage.setItem(LAST_ROOM_KEY, roomId)
+    savePreference(LAST_ROOM_KEY, roomId)
     setRoom(roomId)
     hideError()
 
-    await initLoro()
+    const [user] = await Promise.all([getGitHubUser().catch(() => null), initLoro()])
     const { doc, text } = createDoc(null)
 
-    const name = await askJoinName()
+    const name = await askJoinName(user?.login)
 
     const editorEl = document.querySelector("[data-editor]")
     const editorWrapEl = document.querySelector(".editor-wrap")
@@ -95,7 +95,7 @@ const start = async () => {
       getText: () => text.toString(),
       onError: showError,
     })
-    githubExport.refresh()
+    githubExport.refresh(user)
 
     const poller = createPoller({
       roomId,
