@@ -1,4 +1,4 @@
-import { exportGist, getGitHubUser, getRoomGist, logoutGitHub } from "./api.js"
+import { exportGist, getRoomGist, logoutGitHub } from "./api.js"
 
 const loginEl = document.querySelector("[data-github-login]")
 const saveEl = document.querySelector("[data-github-save]")
@@ -17,10 +17,8 @@ const showLink = (gist) => {
 export const createGitHubExport = ({ roomId, getText, onError }) => {
   loginEl.href = "/api/github/login?room=" + encodeURIComponent(roomId)
 
-  const refresh = async () => {
-    try {
-      await getGitHubUser()
-    } catch (error) {
+  const refresh = async (user) => {
+    if (!user) {
       loginEl.hidden = false
       saveEl.hidden = true
       logoutEl.hidden = true
@@ -55,7 +53,7 @@ export const createGitHubExport = ({ roomId, getText, onError }) => {
     } finally {
       logoutEl.disabled = false
     }
-    await refresh()
+    await refresh(null)
   })
 
   return { refresh }
