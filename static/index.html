@@ -5,13 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sync Editor</title>
   <link rel="stylesheet" href="/static/vendor/codemirror/codemirror.css">
+  <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">Sync Editor</div>
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><path d="M10 4H4v20h6M18 4h6v20h-6" fill="none" stroke="#c8102e" stroke-width="3"/><path d="M14 8v12" fill="none" stroke="#f2f1ef" stroke-width="3"/></svg>
+      Sync Editor
+    </div>
     <div class="room-label" data-room-label>—</div>
-    <div class="status" data-status="offline">offline</div>
-    <ul class="users" data-users></ul>
+    <div class="status" data-status="offline" role="status">offline</div>
+    <ul class="users" data-users aria-label="Участники комнаты"></ul>
     <div class="github">
       <a data-github-login href="/api/github/login">Войти через GitHub</a>
       <button type="button" data-github-save hidden>Сохранить в Gist</button>
@@ -19,22 +23,22 @@
       <button type="button" data-github-logout hidden>Выйти</button>
     </div>
   </header>
-
   <main class="workspace">
+    <div class="error-banner" data-error role="alert" hidden></div>
     <div class="join-overlay" data-join>
       <form class="join-form" data-join-form>
+        <p class="join-lead">Имя увидят другие участники комнаты</p>
         <label for="join-name">Ваше имя</label>
-        <input id="join-name" data-join-name type="text" maxlength="32" autocomplete="off" placeholder="по умолчанию ник GitHub">
+        <input id="join-name" data-join-name type="text" maxlength="32" autocomplete="off" placeholder="ник GitHub" aria-describedby="join-hint">
+        <p class="join-hint" id="join-hint">По дефолту будет имя из гитхаба. Необязательно, до 32 символов.</p>
         <button type="submit">Войти в комнату</button>
       </form>
     </div>
-    <div class="error-banner" data-error hidden></div>
     <div class="editor-wrap" hidden>
-      <textarea id="editor" data-editor></textarea>
+      <textarea id="editor" data-editor aria-label="Текст комнаты"></textarea>
     </div>
   </main>
-
   <script src="/static/vendor/codemirror/codemirror.js"></script>
-  <script type="module" src="/static/js/app.js?v=20261226-1"></script>
+  <script type="module" src="/static/js/app.js?v=20261226-2"></script>
 </body>
 </html>

@@ -86,10 +86,9 @@ const start = async () => {
       }
       after = history.updates[history.updates.length - 1].seq
     }
+    editorWrapEl.hidden = false
     editor.setText(text.toString())
     const unsubscribeRemoteChanges = onRemoteTextChanges(doc, editor.applyRemoteDelta)
-
-    editorWrapEl.hidden = false
 
     const githubExport = createGitHubExport({
       roomId,

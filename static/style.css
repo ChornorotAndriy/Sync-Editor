@@ -1,0 +1,270 @@
+@font-face{
+  font-family:"GT Walsheim Pro";
+  src:url("/static/fonts/GTWalsheimPro-Regular.woff2") format("woff2");
+  font-weight:400;
+  font-display:swap;
+}
+@font-face{
+  font-family:"GT Walsheim Pro";
+  src:url("/static/fonts/GTWalsheimPro-Medium.woff2") format("woff2");
+  font-weight:500;
+  font-display:swap;
+}
+@font-face{
+  font-family:"GT Walsheim Pro";
+  src:url("/static/fonts/GTWalsheimPro-Bold.woff2") format("woff2");
+  font-weight:700;
+  font-display:swap;
+}
+:root{
+  --stage:#0d0d0f;
+  --line:#26262b;
+  --canvas:#0f0f12;
+  --chalk:#f2f1ef;
+  --chalk-soft:#a8a8b0;
+  --red:#c8102e;
+  --red-dark:#a30d25;
+  --red-bright:#ff5147;
+  --sans:"GT Walsheim Pro",system-ui,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --pad:clamp(16px,3vw,32px);
+}
+[hidden]{display:none !important}
+html{height:100%}
+body{
+  margin:0;
+  height:100%;
+  height:100dvh;
+  display:flex;
+  flex-direction:column;
+  overflow-x:hidden;
+  background:var(--stage);
+  color:var(--chalk);
+  font-family:var(--sans);
+  font-size:15px;
+  line-height:1.5;
+}
+.topbar,.topbar *,.workspace,.join-overlay,.join-form,.join-form *,.error-banner,.editor-wrap{box-sizing:border-box}
+body:has(.editor-wrap[hidden]) .status,
+body:has(.editor-wrap[hidden]) .github{display:none}
+body:has(.editor-wrap[hidden]) .topbar{
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"brand" "room";
+  row-gap:6px;
+}
+.topbar{
+  flex:none;
+  display:grid;
+  grid-template-columns:auto minmax(140px,1fr) auto auto;
+  grid-template-areas:"brand room users github" "brand status users github";
+  align-items:center;
+  column-gap:clamp(16px,2.4vw,32px);
+  row-gap:3px;
+  padding:12px var(--pad);
+  background:#000;
+  border-bottom:1px solid var(--line);
+}
+.brand{
+  grid-area:brand;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:21px;
+  font-weight:700;
+  letter-spacing:-.01em;
+  white-space:nowrap;
+}
+.brand-mark{width:22px;height:22px;flex:none}
+.room-label{
+  grid-area:room;
+  min-width:0;
+  font-weight:500;
+  font-size:13px;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+.room-label::before{
+  content:"Комната";
+  margin-right:8px;
+  font-size:12px;
+  color:var(--chalk-soft);
+}
+.status{
+  grid-area:status;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  color:var(--chalk-soft);
+}
+.status::before{content:"";width:8px;height:8px;flex:none;background:var(--chalk-soft)}
+.status[data-status="online"]{color:var(--chalk)}
+.status[data-status="online"]::before{background:var(--chalk)}
+.status[data-status="offline"]{color:var(--red-bright)}
+.status[data-status="offline"]::before{background:var(--red-bright)}
+.status[data-status="connecting"]::before,
+.status[data-status="polling"]::before{background:none;border:2px solid var(--red-bright)}
+.users{
+  grid-area:users;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 16px;
+  max-width:clamp(160px,30vw,400px);
+  max-height:46px;
+  margin:0;
+  padding:0;
+  list-style:none;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#3a3a42 transparent;
+}
+.users:empty{display:none}
+.users li{display:flex;align-items:center;gap:8px;max-width:100%;font-size:13px}
+.users .dot{width:9px;height:9px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.4)}
+.users li>span+span{min-width:0;overflow-wrap:anywhere}
+.github{grid-area:github;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.github a,.github button{
+  display:inline-flex;
+  align-items:center;
+  min-height:36px;
+  padding:0 13px;
+  border:1px solid var(--line);
+  background:#000;
+  color:var(--chalk);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.2;
+  white-space:nowrap;
+  text-decoration:none;
+  cursor:pointer;
+  transition:background-color .12s linear,border-color .12s linear;
+}
+.github a:hover,.github button:hover{background:#17171b;border-color:#4a4a54}
+.github [data-github-save]{background:var(--red);border-color:var(--red);color:#fff;font-weight:500}
+.github [data-github-save]:hover{background:var(--red-dark);border-color:var(--red-dark)}
+.github [data-github-link]{color:var(--chalk-soft)}
+.github [data-github-logout]{border-color:transparent;color:var(--chalk-soft)}
+.github a:focus-visible,.github button:focus-visible{outline:2px solid var(--red-bright);outline-offset:2px}
+.workspace{
+  flex:1 1 auto;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  gap:clamp(12px,2vw,20px);
+  padding:clamp(14px,2.2vw,26px) var(--pad);
+}
+.error-banner{
+  flex:none;
+  max-height:32vh;
+  overflow-y:auto;
+  padding:13px 18px;
+  border-left:6px solid #fff;
+  background:var(--red);
+  color:#fff;
+  font-size:15px;
+  font-weight:500;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(255,255,255,.6) transparent;
+}
+.join-overlay{
+  flex:1 1 auto;
+  min-height:0;
+  overflow-y:auto;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  justify-items:center;
+  align-content:safe center;
+  padding-inline:4px;
+  scrollbar-width:thin;
+  scrollbar-color:#3a3a42 transparent;
+}
+.join-form{
+  width:100%;
+  max-width:560px;
+  color:var(--chalk);
+}
+.join-lead{margin:0 0 clamp(22px,3vw,32px);max-width:46ch;font-size:clamp(18px,2.5vw,20px);line-height:1.55;color:var(--chalk)}
+.join-form label{display:block;margin-bottom:8px;font-size:13px;font-weight:500}
+.join-form input{
+  display:block;
+  width:100%;
+  min-height:52px;
+  padding:12px 14px;
+  border:1px solid #6a6a76;
+  background:#000;
+  color:var(--chalk);
+  font-family:var(--sans);
+  font-size:17px;
+}
+.join-form input::placeholder{color:var(--chalk-soft)}
+.join-form input:focus-visible{outline:2px solid var(--red-bright);outline-offset:2px;border-color:var(--chalk)}
+.join-hint{margin:8px 0 clamp(20px,2.6vw,28px);font-size:13px;color:var(--chalk-soft)}
+.join-form button{
+  display:block;
+  width:100%;
+  min-height:54px;
+  padding:0 20px;
+  border:0;
+  background:var(--red);
+  color:#fff;
+  font-family:var(--sans);
+  font-size:16px;
+  font-weight:500;
+  cursor:pointer;
+  transition:background-color .12s linear;
+}
+.join-form button:hover{background:var(--red-dark)}
+.join-form button:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
+.editor-wrap{
+  position:relative;
+  flex:1 1 auto;
+  min-height:180px;
+  border-left:6px solid var(--red);
+  background:var(--canvas);
+}
+.editor-wrap:focus-within{outline:2px solid var(--red-bright);outline-offset:-2px}
+.editor-wrap .CodeMirror{
+  position:absolute;
+  inset:0;
+  height:auto;
+  background:var(--canvas);
+  color:var(--chalk);
+  font-family:var(--mono);
+  font-size:16px;
+  line-height:1.7;
+}
+.editor-wrap .CodeMirror-lines{padding:clamp(18px,2.4vw,28px) 0}
+.editor-wrap .CodeMirror pre.CodeMirror-line,
+.editor-wrap .CodeMirror pre.CodeMirror-line-like{padding:0 clamp(16px,2.6vw,34px)}
+.editor-wrap .CodeMirror-cursor{border-left:2px solid var(--red-bright)}
+.editor-wrap .CodeMirror-selected{background:#4d1220}
+.editor-wrap .CodeMirror-line::selection,
+.editor-wrap .CodeMirror-line>span::selection{background:#4d1220;color:var(--chalk)}
+.editor-wrap .CodeMirror-line::-moz-selection,
+.editor-wrap .CodeMirror-line>span::-moz-selection{background:#4d1220;color:var(--chalk)}
+@media (max-width:860px){
+  .topbar{
+    grid-template-columns:auto minmax(0,1fr);
+    grid-template-areas:"brand github" "room room" "status users";
+    row-gap:8px;
+  }
+  .users{max-width:none;max-height:40px;justify-content:flex-end}
+}
+@media (max-width:620px){
+  .topbar{grid-template-areas:"brand status" "room room" "github github" "users users"}
+  .brand{font-size:19px}
+  .status{justify-content:flex-end}
+  .github{justify-content:flex-start}
+  .github a,.github button{min-height:40px}
+  .users{justify-content:flex-start;max-height:64px}
+}
+@media (max-height:620px){
+  .topbar{padding-top:8px;padding-bottom:8px}
+  .workspace{padding-top:10px;padding-bottom:10px}
+  .join-overlay{align-content:start}
+  .join-lead{margin-bottom:18px}
+  .editor-wrap{min-height:140px}
+}
