@@ -1,7 +1,7 @@
 import { pollUpdates } from "./api.js"
 import { sleep } from "./utils.js"
 
-const POLL_TIMEOUT_MS = 25000
+const POLL_TIMEOUT_SECONDS = 25
 const RETRY_DELAY_MS = 2000
 
 export const createPoller = ({ roomId, getAfter, onUpdates }) => {
@@ -16,7 +16,7 @@ export const createPoller = ({ roomId, getAfter, onUpdates }) => {
     loop = (async () => {
       while (running) {
         try {
-          const result = await pollUpdates(roomId, getAfter(), POLL_TIMEOUT_MS)
+          const result = await pollUpdates(roomId, getAfter(), POLL_TIMEOUT_SECONDS)
           if (!running) {
             return
           }
