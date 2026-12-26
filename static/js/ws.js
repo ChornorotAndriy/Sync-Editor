@@ -108,6 +108,7 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
   }
 
   const isOpen = () => ws !== null && ws.readyState === WebSocket.OPEN
+  const hasPendingUpdates = () => queue.length > 0 || (ws?.bufferedAmount ?? 0) > 0
 
-  return { connect, close, sendUpdate, sendPresence, isOpen }
+  return { connect, close, sendUpdate, sendPresence, isOpen, hasPendingUpdates }
 }

@@ -8,8 +8,8 @@ class ApiError extends Error {
   }
 }
 
-const request = async (method, path, body) => {
-  const options = { method, headers: {} }
+const request = async (method, path, body, signal) => {
+  const options = { method, headers: {}, signal }
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json"
     options.body = JSON.stringify(body)
@@ -31,12 +31,8 @@ const request = async (method, path, body) => {
 
 export const checkHealth = () => request("GET", "/health")
 
-export const createRoom = (roomId) => {
-  if (roomId) {
-    return request("POST", "/rooms", { roomId })
-  }
-  return request("POST", "/rooms", {})
-}
+export const createRoom = (roomId, initialUpdates) =>
+  request("POST", "/rooms", { roomId, initialUpdates })
 
 export const getRoom = (roomId) => request("GET", `/rooms/${roomId}`)
 
@@ -53,6 +49,9 @@ export const pollUpdates = (roomId, after, timeout) =>
 export const getGitHubUser = () => request("GET", "/github/me")
 
 export const logoutGitHub = () => request("POST", "/github/logout")
+
+export const getGistFiles = (url, signal) =>
+  request("POST", "/github/gist/files", { url }, signal)
 
 export const getRoomGist = (roomId) => request("GET", `/rooms/${roomId}/gist`)
 

@@ -47,6 +47,11 @@ export const detectLanguage = (sample) => {
   return signatures.find(([, pattern]) => pattern.test(start))?.[0] ?? "text/plain"
 }
 
+const modesByName = new Map(Array.from(languages, ([mode, label]) => [label, mode]))
+
+export const languageForFile = ({ filename, language }) =>
+  modesByName.get(language) ?? modesByName.get(window.CodeMirror.findModeByFileName(filename)?.name) ?? "auto"
+
 export const bindLanguage = (cm, select, doc) => {
   const settings = doc.getMap("settings")
   const addOption = (value, label) => {

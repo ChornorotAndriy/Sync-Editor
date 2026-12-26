@@ -1,36 +1,20 @@
 import asyncio
-import base64
 import logging
 
 from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
-from .api import HISTORY_DEFAULT_LIMIT, SESSION_COOKIE, client_ip, display_name
+from .api import HISTORY_DEFAULT_LIMIT, SESSION_COOKIE, client_ip, display_name, valid_update
 
 router = APIRouter()
 
 HELLO_TIMEOUT_SECONDS = 10.0
-MAX_UPDATE_BYTES = 256 * 1024
-MAX_UPDATE_BASE64_CHARS = 4 * ((MAX_UPDATE_BYTES + 2) // 3)
 logger = logging.getLogger(__name__)
 
 
 async def broadcast_presence_list(state, room_id):
     users = state.presence.get_users(room_id)
     await state.rooms.broadcast(room_id, {"type": "presence-list", "users": users})
-
-
-def _valid_update_payload(message):
-    update = message.get("update")
-    if not isinstance(update, str) or not update or len(update) > MAX_UPDATE_BASE64_CHARS:
-        return None
-    try:
-        decoded = base64.b64decode(update, validate=True)
-    except ValueError:
-        return None
-    if len(decoded) > MAX_UPDATE_BYTES:
-        return None
-    return update
 
 
 @router.websocket("/ws/{room_id}")
@@ -86,8 +70,8 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
             message_type = message.get("type")
 
             if message_type == "update":
-                update = _valid_update_payload(message)
-                if update is None:
+                update = message.get("update")
+                if not valid_update(update):
                     continue
                 if state.storage.room_bytes(room_id) + len(update) > state.storage.max_room_bytes:
                     await websocket.close(code=1008, reason="комната переполнена")

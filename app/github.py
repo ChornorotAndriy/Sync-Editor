@@ -1,4 +1,4 @@
-"""Вход через GitHub OAuth и экспорт документа комнаты в Gist."""
+"""Вход через GitHub OAuth, импорт и экспорт Gist."""
 
 import time
 from urllib.parse import urlencode
@@ -15,6 +15,10 @@ DEFAULT_CLIENT_ID = "Iv23likwh4JPTlSGJdDj"
 
 class GitHubError(RuntimeError):
     """GitHub ответил ошибкой или не отдал ожидаемое поле."""
+
+    def __init__(self, message, status_code=None):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def _auth(token):
@@ -94,6 +98,22 @@ class GitHubClient:
             raise GitHubError("GitHub не вернул login пользователя")
         return login
 
+    def gist_files(self, token, gist_id):
+        data = self._json("GET", f"{API_ROOT}/gists/{gist_id}", headers=_auth(token))
+        files = []
+        for filename, entry in data.get("files", {}).items():
+            content = entry.get("content")
+            if (
+                entry.get("truncated")
+                or entry.get("encoding", "utf-8") != "utf-8"
+                or not isinstance(content, str)
+                or "\x00" in content
+                or len(content.encode("utf-8")) > 1024 * 1024
+            ):
+                content = None
+            files.append({"filename": filename, "content": content, "language": entry.get("language")})
+        return {"files": files, "truncated": bool(data.get("truncated"))}
+
     def create_gist(self, token, filename, content, description):
         data = self._json(
             "POST",
@@ -123,5 +143,7 @@ class GitHubClient:
             response = self._http.request(method, url, headers=headers, **kwargs)
             response.raise_for_status()
             return response.json()
-        except httpx.HTTPError as error:
+        except httpx.HTTPStatusError as error:
+            raise GitHubError(str(error), error.response.status_code) from error
+        except (httpx.HTTPError, ValueError) as error:
             raise GitHubError(str(error)) from error

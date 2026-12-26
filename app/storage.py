@@ -63,10 +63,19 @@ class Storage:
             )
             self._conn.commit()
 
-    def create_room(self, room_id=None):
+    def create_room(self, room_id=None, initial_updates=None):
         if room_id is None:
             room_id = uuid.uuid4().hex
-        self.ensure_room(room_id)
+        if initial_updates:
+            now = _now()
+            with self._lock, self._conn:
+                self._conn.execute("INSERT INTO rooms(id, created_at) VALUES (?, ?)", (room_id, now))
+                self._conn.executemany(
+                    "INSERT INTO updates(room_id, seq, update_base64, created_at) VALUES (?, ?, ?, ?)",
+                    ((room_id, seq, update, now) for seq, update in enumerate(initial_updates, 1)),
+                )
+        else:
+            self.ensure_room(room_id)
         return self.get_room(room_id)
 
     def room_exists(self, room_id):

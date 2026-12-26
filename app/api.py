@@ -1,3 +1,5 @@
+import asyncio
+import base64
 import re
 import secrets
 import time
@@ -18,10 +20,17 @@ SESSION_COOKIE = "sync_session"
 TOKEN_REFRESH_SKEW_SECONDS = 60
 ROOM_COOKIE = "sync_room"
 ROOM_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+GIST_URL_PATTERN = re.compile(
+    r"https://gist\.github\.com/(?:[a-z0-9-]+/)?([a-f0-9]{1,64})/?(?:[?#]\S*)?", re.I | re.ASCII
+)
+MAX_UPDATE_BYTES = 256 * 1024
+MAX_UPDATE_BASE64_CHARS = 4 * ((MAX_UPDATE_BYTES + 2) // 3)
+MAX_INITIAL_UPDATES = 18
 
 
 class RoomCreate(BaseModel):
     roomId: str | None = None
+    initialUpdates: list[str] | None = None
 
 
 class UserBody(BaseModel):
@@ -32,6 +41,10 @@ class UserBody(BaseModel):
 class PresenceBody(BaseModel):
     clientId: str
     user: UserBody
+
+
+class GistSource(BaseModel):
+    url: str
 
 
 class GistExport(BaseModel):
@@ -56,16 +69,33 @@ def display_name(session, name):
     return f"{name} ({session['login']})" if name else session["login"]
 
 
+def valid_update(update):
+    if not isinstance(update, str) or not update or len(update) > MAX_UPDATE_BASE64_CHARS:
+        return False
+    try:
+        return len(base64.b64decode(update, validate=True)) <= MAX_UPDATE_BYTES
+    except ValueError:
+        return False
+
+
 @router.post("/rooms")
 async def create_room(request: Request, body: RoomCreate | None = None):
     _require_session(request)
     requested_id = body.roomId if body is not None else None
+    updates = body.initialUpdates if body is not None else None
     storage = request.app.state.storage
+    if updates is not None:
+        if requested_id is not None:
+            raise HTTPException(status_code=400, detail="импорт возможен только в новую комнату")
+        if not 1 <= len(updates) <= MAX_INITIAL_UPDATES or not all(map(valid_update, updates)):
+            raise HTTPException(status_code=400, detail="некорректные данные для импорта")
+        if sum(map(len, updates)) > storage.max_room_bytes:
+            raise HTTPException(status_code=413, detail="файл превышает лимит комнаты")
     if requested_id is not None and storage.room_exists(requested_id):
         return storage.get_room(requested_id)
     if not request.app.state.room_limiter.allow(client_ip(request)):
         raise HTTPException(status_code=429, detail="слишком много новых комнат, попробуйте позже")
-    return storage.create_room(requested_id)
+    return storage.create_room(requested_id, updates)
 
 
 @router.get("/rooms/{room_id}")
@@ -223,6 +253,31 @@ async def github_logout(request: Request, response: Response):
         request.app.state.sessions.pop(session_id)
     response.delete_cookie(SESSION_COOKIE)
     return {"ok": True}
+
+
+@router.post("/github/gist/files")
+async def gist_files(request: Request, response: Response, body: GistSource):
+    session = _require_session(request)
+    match = GIST_URL_PATTERN.fullmatch(body.url.strip())
+    if not match:
+        raise HTTPException(status_code=400, detail="вставьте ссылку вида https://gist.github.com/имя/id")
+    state = request.app.state
+    token = _access_token(state, session)
+    try:
+        result = await asyncio.to_thread(state.github.gist_files, token, match.group(1))
+    except GitHubError as error:
+        messages = {
+            401: "нужен повторный вход через GitHub",
+            403: "GitHub не разрешил доступ к gist",
+            404: "gist не найден или недоступен",
+            429: "слишком много запросов к GitHub, попробуйте позже",
+        }
+        status = error.status_code if error.status_code in messages else 502
+        raise HTTPException(status, messages.get(status, "не удалось загрузить gist из GitHub")) from error
+    if not any(file["content"] is not None for file in result["files"]):
+        raise HTTPException(status_code=422, detail="в gist нет доступных текстовых файлов до 1 МиБ")
+    response.headers["Cache-Control"] = "no-store"
+    return result
 
 
 @router.get("/rooms/{room_id}/gist")
