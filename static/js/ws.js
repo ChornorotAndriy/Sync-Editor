@@ -1,5 +1,4 @@
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000]
-const MAX_QUEUED_UPDATES = 200
 
 export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPresenceList, onStatus, onFatal }) => {
   let ws = null
@@ -7,27 +6,16 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
   let reconnectTimer = null
   let failCount = 0
   const queue = []
+  let pendingPresence = null
 
   const flushQueue = () => {
-    if (queue.length === 0) {
-      return
+    let sent = 0
+    while (sent < queue.length && send(queue[sent])) {
+      sent += 1
     }
-    let lastPresence = null
-    for (const message of queue) {
-      if (message.type === "presence") {
-        lastPresence = message
-      }
-    }
-    const flushed = []
-    for (const message of queue) {
-      if (message.type === "presence" && message !== lastPresence) {
-        continue
-      }
-      flushed.push(message)
-    }
-    queue.length = 0
-    for (const message of flushed) {
-      send(message)
+    queue.splice(0, sent)
+    if (pendingPresence !== null && send(pendingPresence)) {
+      pendingPresence = null
     }
   }
 
@@ -37,13 +25,6 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
       return true
     }
     return false
-  }
-
-  const enqueue = (message) => {
-    queue.push(message)
-    if (queue.length > MAX_QUEUED_UPDATES * 2) {
-      queue.shift()
-    }
   }
 
   const handleMessage = (event) => {
@@ -115,14 +96,14 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
   const sendUpdate = (clientId, update) => {
     const message = { type: "update", clientId, update }
     if (!send(message)) {
-      enqueue(message)
+      queue.push(message)
     }
   }
 
   const sendPresence = (clientId, user) => {
     const message = { type: "presence", clientId, user }
     if (!send(message)) {
-      enqueue(message)
+      pendingPresence = message
     }
   }
 

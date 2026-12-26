@@ -51,6 +51,8 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 
 Автотесты в `tests/` покрывают health, создание и историю комнат, статические страницы, WebSocket history/update, валидацию update и long polling.
 
+Для клиентских тестов выполните `node --test tests/*.test.mjs` в Node.js 24. Устанавливать пакеты не нужно.
+
 Ручная проверка редактора:
 
 1. Откройте `/room/demo` в двух вкладках и войдите под разными именами.
