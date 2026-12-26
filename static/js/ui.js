@@ -62,6 +62,7 @@ export const hideJoin = () => {
 }
 
 export const askJoinName = (login) => new Promise((resolve) => {
+  joinEl.hidden = false
   const key = login ? "sync_join_name:" + login : null
   if (key && !joinNameEl.value) {
     joinNameEl.value = (readPreference(key) || "").slice(0, joinNameEl.maxLength)

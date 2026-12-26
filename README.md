@@ -13,17 +13,27 @@
 - **CodeMirror** ловит локальные правки и сообщает, что именно изменилось (позиция + удалённый/вставленный текст).
 - **Loro** превращает правку в update и коммитит её в свой документ.
 - **WebSocket** (`/ws/{room_id}`) доставляет update в базу и остальным подключённым клиентам в комнате.
-- **REST + long polling** — fallback-канал: если WebSocket недоступен (прокси, корпоративные сети), клиент опрашивает `/api/rooms/{id}/poll` и забирает всё, что пришло после последнего полученного seq.
-- **Presence** — список участников комнаты (имя + цвет), обновляется по WebSocket и через REST, с TTL на стороне сервера.
+- **REST + long polling** - fallback-канал: если WebSocket недоступен (прокси, корпоративные сети), клиент опрашивает `/api/rooms/{id}/poll` и забирает всё, что пришло после последнего полученного seq.
+- **Presence** - список участников комнаты (имя + цвет), обновляется по WebSocket и через REST, с TTL на стороне сервера.
 
-Порядок всех updates в комнате — монотонный `seq`. «Всё после seq X» отдаёт единый метод `Storage.get_updates_since`, который используется для начальной истории (`/history`), WS catch-up и long polling.
+Порядок всех updates в комнате - монотонный `seq`. «Всё после seq X» отдаёт единый метод `Storage.get_updates_since`, который используется для начальной истории (`/history`), WS catch-up и long polling.
+
+## Комнаты
+
+Кнопка «+» рядом со списком комнат создаёт пустую комнату и сразу открывает её с текущим именем.
+Для переключения выберите комнату в списке. Ссылка в адресной строке ведёт в выбранную комнату.
+В списке появятся и комнаты, в которые вы вошли по ссылке или через импорт из Gist.
+
+Браузер запоминает открытые комнаты отдельно для каждого аккаунта GitHub. Номера в списке зависят
+от порядка первого входа на этом устройстве. Вкладки обновляют список независимо от того, какая
+комната в них открыта. Пока есть неотправленные правки, переход через панель приостановлен.
 
 ## Ограничения
 
-- Размер одного update — до 256 КБ; более крупные сообщения игнорируются.
+- Размер одного update - до 256 КБ; более крупные сообщения игнорируются.
 - Не больше 5 новых комнат в час на один IP; запросы существующей комнаты лимит не тратят. При превышении REST отвечает 429, WebSocket закрывается с кодом 1008.
-- Суммарный объём updates комнаты — до 128 МБ. При переполнении WebSocket закрывается с кодом 1008, редактор показывает ошибку и не переподключается.
-- История отдаётся страницами: параметр `limit` (по умолчанию 200, максимум 1000), курсор — `after` по seq.
+- Суммарный объём updates комнаты - до 128 МБ. При переполнении WebSocket закрывается с кодом 1008, редактор показывает ошибку и не переподключается.
+- История отдаётся страницами: параметр `limit` (по умолчанию 200, максимум 1000), курсор - `after` по seq.
 - Комнаты без активности 30 дней удаляются при старте сервера вместе с историей и ссылками на gist.
 
 ## Запуск
@@ -42,23 +52,6 @@
 $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
-
-## Тесты
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-```
-
-Автотесты в `tests/` покрывают health, создание и историю комнат, статические страницы, WebSocket history/update, валидацию update и long polling.
-
-Для клиентских тестов выполните `node --test tests/*.test.mjs` в Node.js 24. Устанавливать пакеты не нужно.
-
-Ручная проверка редактора:
-
-1. Откройте `/room/demo` в двух вкладках и войдите под разными именами.
-2. Введите и удалите текст в каждой вкладке — изменения должны появляться в другой.
-3. Обновите вкладку — текст должен восстановиться.
-4. Убедитесь, что в верхней панели отображаются оба пользователя.
 
 ## Интеграция с GitHub
 
@@ -85,12 +78,12 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 - OAuth: `https://github.com/login/oauth/authorize` и `https://github.com/login/oauth/access_token`, scope `gist`;
 - REST API: `GET /user`, `GET /gists/{id}`, `POST /gists`, `PATCH /gists/{id}`.
 
-Нужны переменные окружения `GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET` — как завести OAuth-приложение
+Нужны переменные окружения `GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET` - как завести OAuth-приложение
 и какой callback URL указать, описано в [docs/github-setup.md](docs/github-setup.md).
 
 Вход через GitHub обязателен: без сессии страницы редактора редиректят на вход, а REST и WebSocket
 закрыты (401 / close 1008). Имя участника в списке отображается как «введённое имя (ник GitHub)»;
-если имя не введено — просто ник GitHub.
+если имя не введено - просто ник GitHub.
 
 Если у приложения включено «Expire user authorization tokens», сервер сам обновляет токен по
 `refresh_token` перед импортом или экспортом. Повторный вход нужен, если обновление невозможно.
@@ -100,7 +93,7 @@ $env:ROOMS_DB_PATH = "C:\path\to\rooms.db"
 ## Деплой
 
 Публичный экземпляр разворачивается на Fly.io: образ из `Dockerfile`, SQLite на постоянном томе
-`rooms_data`, снаружи только HTTPS. Пошагово — в [docs/deploy-fly.md](docs/deploy-fly.md).
+`rooms_data`, снаружи только HTTPS. Пошагово - в [docs/deploy-fly.md](docs/deploy-fly.md).
 
 ## Структура проекта
 
@@ -117,9 +110,8 @@ Sync-Editor/
 │   └── github.py           # GitHub OAuth и работа с Gist API (GitHubClient)
 ├── static/                 # фронтенд
 │   ├── index.html          # страница редактора
-│   ├── js/                 # модули: app, ui, editor, language, loro, api, ws, polling, presence, github, gist-import, utils
+│   ├── js/                 # модули: app, ui, editor, language, loro, api, ws, polling, presence, github, gist-import, rooms, utils
 │   └── vendor/             # сторонние библиотеки (codemirror, loro)
-├── tests/                  # pytest: REST, WebSocket, presence, rooms, GitHub
 ├── docs/github-setup.md    # как завести OAuth-приложение и настроить экспорт
 ├── docs/deploy-fly.md      # деплой на Fly.io с томом под SQLite
 ├── data/rooms.db           # SQLite-база, создаётся при первом запуске (env ROOMS_DB_PATH)
@@ -128,7 +120,6 @@ Sync-Editor/
 ├── .dockerignore           # что не попадает в образ
 ├── .env.example            # шаблон переменных окружения
 ├── SUPPORT.md              # куда писать за поддержкой
-├── pytest.ini              # testpaths и pythonpath для pytest
 └── requirements.txt        # зависимости
 ```
 
@@ -137,7 +128,7 @@ Sync-Editor/
 | Метод | Путь | Описание |
 |-------|------|----------|
 | GET | `/api/health` | health check |
-| POST | `/api/rooms` | создать комнату, вернуть `{roomId, createdAt}`. Для импорта передать `initialUpdates` (1–18 обновлений Loro в base64) без `roomId` |
+| POST | `/api/rooms` | создать комнату, вернуть `{roomId, createdAt}`. Для импорта передать `initialUpdates` (1-18 обновлений Loro в base64) без `roomId` |
 | GET | `/api/rooms/{room_id}` | информация о комнате + число подключённых клиентов |
 | GET | `/api/rooms/{room_id}/history?after=0&limit=200` | updates после seq `after` страницами (`limit` до 1000) |
 | GET | `/api/rooms/{room_id}/presence` | список пользователей комнаты |
@@ -154,4 +145,4 @@ WebSocket `/ws/{room_id}`: после `hello` клиент получает `his
 
 ## Лицензия
 
-MIT — см. [LICENSE](LICENSE).
+MIT - см. [LICENSE](LICENSE).

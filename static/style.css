@@ -46,7 +46,10 @@ body{
 }
 .topbar,.topbar *,.workspace,.join-overlay,.join-form,.join-form *,.error-banner,.editor-wrap{box-sizing:border-box}
 body:has(.editor-wrap[hidden]) .status,
+body:has([data-github-login]:not([hidden])) .room-nav,
+body:has(.editor-wrap[hidden]) .room-nav,
 body:has(.editor-wrap[hidden]) .github{display:none}
+body:has(.editor-wrap:not([hidden])) .room-label{display:none}
 body:has(.editor-wrap[hidden]) .topbar{
   grid-template-columns:minmax(0,1fr);
   grid-template-areas:"brand" "room";
@@ -55,8 +58,8 @@ body:has(.editor-wrap[hidden]) .topbar{
 .topbar{
   flex:none;
   display:grid;
-  grid-template-columns:auto minmax(140px,1fr) auto auto;
-  grid-template-areas:"brand room users github" "brand status users github";
+  grid-template-columns:auto 222px auto minmax(0,1fr) auto;
+  grid-template-areas:"brand room status users github";
   align-items:center;
   column-gap:clamp(16px,2.4vw,32px);
   row-gap:3px;
@@ -89,6 +92,39 @@ body:has(.editor-wrap[hidden]) .topbar{
   font-size:12px;
   color:var(--chalk-soft);
 }
+.room-nav{
+  grid-area:room;
+  display:flex;
+  gap:6px;
+  min-width:0;
+  width:222px;
+}
+.room-nav select,.room-nav button{
+  height:36px;
+  border:1px solid var(--line);
+  border-radius:0;
+  background:var(--stage);
+  color:var(--chalk);
+  color-scheme:dark;
+  cursor:pointer;
+}
+.room-nav select{
+  flex:1;
+  min-width:0;
+  padding:0 8px;
+  font:500 14px var(--sans);
+}
+.room-nav button{
+  display:grid;
+  place-items:center;
+  width:36px;
+  padding:0;
+  color:var(--red-bright);
+}
+.room-nav button:hover{background:var(--red);border-color:var(--red);color:#fff}
+.room-nav select:hover{border-color:#6a6a76}
+.room-nav :focus-visible{outline:2px solid var(--red-bright);outline-offset:2px}
+.room-nav :disabled{opacity:.55;cursor:wait}
 .status{
   grid-area:status;
   display:flex;
@@ -292,24 +328,31 @@ body:has(.editor-wrap[hidden]) .topbar{
 .editor-wrap .CodeMirror-line span::selection{background:#4d1220;color:var(--chalk)}
 .editor-wrap .CodeMirror-line::-moz-selection,
 .editor-wrap .CodeMirror-line span::-moz-selection{background:#4d1220;color:var(--chalk)}
-@media (max-width:1100px){
+@media (max-width:1200px){
   .topbar{
-    grid-template-columns:auto minmax(0,1fr);
-    grid-template-areas:"brand github" "room room" "status users";
+    grid-template-columns:auto auto minmax(0,1fr);
+    grid-template-areas:"brand github github" "room status users";
     row-gap:8px;
   }
   .users{max-width:none;max-height:40px;justify-content:flex-end}
 }
 @media (max-width:800px){
-  .topbar{grid-template-areas:"brand status" "room room" "github github" "users users"}
+  .topbar{
+    grid-template-columns:auto minmax(0,1fr);
+    grid-template-areas:"brand status" "room users" "github github";
+  }
   .brand{font-size:19px}
   .status{justify-content:flex-end}
   .github{justify-content:flex-start}
   .github a,.github button,.github select{min-height:40px}
   .github select{flex:1 1 144px;min-width:144px}
-  .users{justify-content:flex-start;max-height:64px}
+  .room-nav select,.room-nav button{height:40px}
+  .room-nav button{width:40px}
 }
 @media (max-width:540px){
+  .topbar{grid-template-areas:"brand status" "room room" "github github" "users users"}
+  .room-nav{width:100%}
+  .users{justify-content:flex-start;max-height:64px}
   .github{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
   .github select{grid-column:1/3;grid-row:1;width:100%;min-width:0}
   .github [data-github-logout]{grid-column:3;grid-row:1}
