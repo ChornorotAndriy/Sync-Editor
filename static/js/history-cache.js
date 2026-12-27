@@ -40,7 +40,11 @@ const loadLocalSnapshot = async (roomId) => {
     ) {
       return null
     }
-    return record
+    const result = { seq: record.seq, data: record.data }
+    if (typeof record.generation === "string" && record.generation.length > 0) {
+      result.generation = record.generation
+    }
+    return result
   } catch {
     return null
   } finally {
@@ -55,13 +59,18 @@ const loadLocalSnapshot = async (roomId) => {
 // отбросит его и загрузит полную историю — потеря данных невозможна
 const loadServerSnapshot = async (roomId) => {
   try {
-    const { snapshot } = await getSnapshot(roomId)
+    const response = await getSnapshot(roomId)
+    const { snapshot } = response
     if (
       snapshot !== null && typeof snapshot === "object" &&
       typeof snapshot.seq === "number" && Number.isInteger(snapshot.seq) && snapshot.seq > 0 &&
       typeof snapshot.data === "string" && snapshot.data.length > 0
     ) {
-      return { seq: snapshot.seq, data: snapshot.data }
+      const result = { seq: snapshot.seq, data: snapshot.data }
+      if (typeof response.generation === "string" && response.generation.length > 0) {
+        result.generation = response.generation
+      }
+      return result
     }
   } catch {
     // старый сервер (404), нет сессии, offline — полная история как раньше
@@ -69,15 +78,17 @@ const loadServerSnapshot = async (roomId) => {
   return null
 }
 
-export const loadSnapshot = async (roomId) => {
+export const loadSnapshotWithSource = async (roomId) => {
   const local = await loadLocalSnapshot(roomId)
   if (local !== null) {
-    return local
+    return { snapshot: local, local: true }
   }
-  return loadServerSnapshot(roomId)
+  return { snapshot: await loadServerSnapshot(roomId), local: false }
 }
 
-export const saveSnapshot = async (roomId, seq, data) => {
+export const loadSnapshot = async (roomId) => (await loadSnapshotWithSource(roomId)).snapshot
+
+export const saveSnapshot = async (roomId, seq, data, generation) => {
   if (typeof indexedDB === "undefined" || typeof data !== "string" || data.length === 0) {
     return
   }
@@ -86,7 +97,11 @@ export const saveSnapshot = async (roomId, seq, data) => {
     db = await openDb()
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite")
-      tx.objectStore(STORE).put({ seq, data }, roomId)
+      const record = { seq, data }
+      if (typeof generation === "string" && generation.length > 0) {
+        record.generation = generation
+      }
+      tx.objectStore(STORE).put(record, roomId)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(tx.error)
