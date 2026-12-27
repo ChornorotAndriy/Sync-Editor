@@ -1,5 +1,54 @@
 import { bindLanguage } from "./language.js"
 
+// Инкрементальное ведение позиции вместо cm.posFromIndex на каждый элемент:
+// posFromIndex линейно сканирует строки, здесь проход по строкам один на всю
+// дельту — O(строк дельты), а не O(строк документа × элементов).
+export const applyDelta = (cm, deltas) => {
+  let line = cm.firstLine()
+  let ch = 0
+  const advance = (count) => {
+    let remaining = count
+    while (remaining > 0) {
+      const text = cm.getLine(line)
+      if (text === undefined || text === null) {
+        break
+      }
+      const left = text.length - ch
+      if (remaining <= left) {
+        ch += remaining
+        remaining = 0
+      } else {
+        remaining -= left + 1
+        line += 1
+        ch = 0
+      }
+    }
+  }
+  for (const item of deltas) {
+    if (item.retain) {
+      advance(item.retain)
+      continue
+    }
+    if (item.delete) {
+      const from = { line, ch }
+      advance(item.delete)
+      cm.replaceRange("", from, { line, ch }, "remote")
+      continue
+    }
+    if (typeof item.insert === "string") {
+      cm.replaceRange(item.insert, { line, ch }, null, "remote")
+      const parts = item.insert.split("\n")
+      if (parts.length === 1) {
+        ch += parts[0].length
+      } else {
+        line += parts.length - 1
+        ch = parts[parts.length - 1].length
+      }
+      continue
+    }
+  }
+}
+
 export const createEditor = (textarea, { doc, onLocalChange }) => {
   const cm = window.CodeMirror.fromTextArea(textarea, {
     mode: "text/plain",
@@ -35,24 +84,7 @@ export const createEditor = (textarea, { doc, onLocalChange }) => {
   const applyRemoteDelta = (deltas) => {
     applyingRemote = true
     try {
-      cm.operation(() => {
-        let offset = 0
-        for (const item of deltas) {
-          if (item.retain) {
-            offset += item.retain
-            continue
-          }
-          if (item.delete) {
-            cm.replaceRange("", cm.posFromIndex(offset), cm.posFromIndex(offset + item.delete), "remote")
-            continue
-          }
-          if (typeof item.insert === "string") {
-            cm.replaceRange(item.insert, cm.posFromIndex(offset), null, "remote")
-            offset += item.insert.length
-            continue
-          }
-        }
-      })
+      cm.operation(() => applyDelta(cm, deltas))
     } finally {
       applyingRemote = false
     }

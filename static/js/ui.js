@@ -29,7 +29,15 @@ export const setRoom = (roomId) => {
   roomEl.textContent = roomId
 }
 
+let lastUsersJson = null
+
 export const setUsers = (users) => {
+  // при неизменном составе не перестраиваем DOM (heartbeat каждые 10 с)
+  const json = JSON.stringify(users)
+  if (json === lastUsersJson) {
+    return
+  }
+  lastUsersJson = json
   usersEl.textContent = ""
   for (const user of users) {
     const item = document.createElement("li")

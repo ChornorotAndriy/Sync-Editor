@@ -1,4 +1,4 @@
-fastapi>=0.115
-uvicorn[standard]>=0.30
-httpx>=0.27
-pytest>=8.0
+fastapi==0.168.5
+uvicorn[standard]==0.58.0
+httpx==0.29.0
+loro==1.18.0
