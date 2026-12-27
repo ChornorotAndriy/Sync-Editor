@@ -31,11 +31,41 @@ export const applyUpdate = (doc, bytes) => {
   }
 }
 
+export const applyUpdates = (doc, updates) => {
+  if (!Array.isArray(updates)) {
+    return false
+  }
+  const batch = []
+  for (const bytes of updates) {
+    if (bytes && bytes.length > 0) {
+      batch.push(bytes)
+    }
+  }
+  if (batch.length === 0) {
+    return false
+  }
+  if (typeof doc.importBatch === "function") {
+    try {
+      doc.importBatch(batch)
+      return true
+    } catch (error) {
+      console.error("Loro batch import failed", error)
+    }
+  }
+  let applied = false
+  for (const bytes of batch) {
+    if (applyUpdate(doc, bytes)) {
+      applied = true
+    }
+  }
+  return applied
+}
+
 export const onLocalUpdates = (doc, handler) => doc.subscribeLocalUpdates(handler)
 
 export const onRemoteTextChanges = (doc, handler) =>
   doc.subscribe((batch) => {
-    if (batch.by !== "import") {
+    if (batch.by !== "import" && batch.by !== "checkout") {
       return
     }
     for (const event of batch.events) {

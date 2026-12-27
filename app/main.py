@@ -120,14 +120,17 @@ def create_app(db_path=None, github=None, max_room_bytes=MAX_ROOM_BYTES):
     # публичный идентификатор зарегистрированного приложения не секрет:
     # существующий деплой Fly работает с одним лишь GITHUB_CLIENT_SECRET
     client_id = os.environ.get("GITHUB_CLIENT_ID") or DEFAULT_CLIENT_ID
-    if github is None and api.is_production():
-        # fail-fast: продакшен не стартует с заведомо нерабочей конфигурацией входа;
-        # новых обязательных переменных нет — GITHUB_CLIENT_ID опционален
-        if not os.environ.get("GITHUB_CLIENT_SECRET") or not client_id:
-            raise RuntimeError(
-                "SYNC_ENV=production требует GITHUB_CLIENT_SECRET "
-                "(GITHUB_CLIENT_ID опционален: по умолчанию публичный DEFAULT_CLIENT_ID)"
-            )
+    # fail-fast: продакшен не стартует с заведомо нерабочей конфигурацией входа;
+    # новых обязательных переменных нет — GITHUB_CLIENT_ID опционален
+    if (
+        github is None
+        and api.is_production()
+        and (not os.environ.get("GITHUB_CLIENT_SECRET") or not client_id)
+    ):
+        raise RuntimeError(
+            "SYNC_ENV=production требует GITHUB_CLIENT_SECRET "
+            "(GITHUB_CLIENT_ID опционален: по умолчанию публичный DEFAULT_CLIENT_ID)"
+        )
 
     app = FastAPI(title="Loro Collaborative Editor", lifespan=app_lifespan)
     app.add_middleware(SecurityHeadersMiddleware)

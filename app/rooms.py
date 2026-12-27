@@ -1,8 +1,13 @@
 import asyncio
+import logging
+
+from starlette.websockets import WebSocketDisconnect
 
 # медленный получатель не держит комнату дольше этого времени: сбойный/зависший
 # сокет исключается и закрывается, клиент догрузит историю после переподключения
 WS_SEND_TIMEOUT_SECONDS = 10.0
+
+logger = logging.getLogger(__name__)
 
 
 class _ClientChannel:
@@ -14,7 +19,7 @@ class _ClientChannel:
 
     def __init__(self, ws):
         self.ws = ws
-        self.queue = asyncio.Queue()
+        self.queue: asyncio.Queue[tuple[dict[str, object], asyncio.Future[bool]]] = asyncio.Queue()
         self.task = None
         self.current = None
 
@@ -113,17 +118,35 @@ class RoomRegistry:
                     await asyncio.wait_for(channel.ws.send_json(payload), WS_SEND_TIMEOUT_SECONDS)
                 except asyncio.CancelledError:
                     raise
-                except Exception:
+                except Exception as exc:
                     # сбойный/медленный сокет исключаем и закрываем: клиент
                     # переподключится и догрузит историю от своего lastSeq
                     # вместо тихой потери апдейта. Future завершаем только
                     # после close, чтобы рассылка не вернулась раньше закрытия.
+                    if isinstance(exc, (WebSocketDisconnect, TimeoutError, OSError, RuntimeError)):
+                        logger.debug(
+                            "Send to client %s in room %s failed (%s)",
+                            client_id,
+                            room_id,
+                            type(exc).__name__,
+                        )
+                    else:
+                        logger.exception("Unexpected send failure in room %s", room_id)
                     channel.current = None
                     self.remove_client(room_id, client_id, channel.ws)
                     try:
                         await asyncio.wait_for(channel.ws.close(code=1011), WS_SEND_TIMEOUT_SECONDS)
-                    except Exception:
-                        pass
+                    except Exception as close_exc:
+                        if isinstance(
+                            close_exc, (WebSocketDisconnect, TimeoutError, OSError, RuntimeError)
+                        ):
+                            logger.debug(
+                                "Close after send failure in room %s failed (%s)",
+                                room_id,
+                                type(close_exc).__name__,
+                            )
+                        else:
+                            logger.exception("Unexpected close failure in room %s", room_id)
                     if not future.done():
                         future.set_result(False)
                     return
@@ -148,18 +171,39 @@ class RoomRegistry:
                 if exclude_ack is None:
                     continue
                 payload = exclude_ack
-            key = (room_id, client_id)
-            channel = self._channels.get(key)
-            if channel is None or channel.ws is not info["ws"]:
-                if channel is not None:
-                    self._drop_channel(room_id, client_id, channel.ws)
-                channel = _ClientChannel(info["ws"])
-                self._channels[key] = channel
-                channel.task = asyncio.create_task(self._send_loop(room_id, client_id, channel))
+            channel = self._channel_for(room_id, client_id, info)
             future = asyncio.get_running_loop().create_future()
             channel.queue.put_nowait((payload, future))
             pending.append(future)
         return pending
+
+    def _channel_for(self, room_id, client_id, info):
+        key = (room_id, client_id)
+        channel = self._channels.get(key)
+        if channel is None or channel.ws is not info["ws"]:
+            if channel is not None:
+                self._drop_channel(room_id, client_id, channel.ws)
+            channel = _ClientChannel(info["ws"])
+            self._channels[key] = channel
+            channel.task = asyncio.create_task(self._send_loop(room_id, client_id, channel))
+        return channel
+
+    async def send_to_client_locked(self, room_id, client_id, payload):
+        lock = self.lock_for(room_id)
+        info = self._rooms.get(room_id, {}).get(client_id)
+        if info is None:
+            return False
+        channel = self._channel_for(room_id, client_id, info)
+        future = asyncio.get_running_loop().create_future()
+        channel.queue.put_nowait((payload, future))
+        held = lock.locked()
+        if held:
+            lock.release()
+        try:
+            return await future
+        finally:
+            if held:
+                await lock.acquire()
 
     async def broadcast_locked(self, room_id, message, exclude_client_id=None, exclude_ack=None):
         """Рассылка с уже удерживаемым замком комнаты (порядок seq сохраняется).

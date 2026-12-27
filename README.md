@@ -38,7 +38,7 @@
 
 ## Запуск
 
-Нужен Python 3.14. Из корня проекта:
+Нужен Python 3.13. Из корня проекта:
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload

@@ -1,29 +1,63 @@
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000]
 
-export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPresenceList, onStatus, onFatal, initialUpdates = [], onQueueChange }) => {
+export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPresenceList, onStatus, onFatal, initialUpdates = [], onQueueChange, durableQueue = false }) => {
   let ws = null
   let closedByUser = false
   let reconnectTimer = null
   let failCount = 0
   // очередь переживает перезагрузку страницы: initialUpdates восстанавливается
   // из хранилища вкладки, onQueueChange сохраняет каждое изменение очереди
-  const queue = initialUpdates.map((update) => ({ type: "update", update }))
+  const toMessage = (item) => {
+    if (typeof item === "string") {
+      return { type: "update", update: item }
+    }
+    const message = { type: "update", update: item.update }
+    if (typeof item.updateId === "string") {
+      message.updateId = item.updateId
+    }
+    return message
+  }
+  const queue = initialUpdates.map(toMessage)
+  // отправленные, но ещё не подтверждённые правки: стабильный updateId позволяет
+  // серверу подтвердить повтор тем же seq без повторного добавления
+  const unacked = new Map()
   let pendingPresence = null
 
-  const queueChanged = () => {
+  const notifyQueue = () => {
     if (onQueueChange !== undefined) {
       onQueueChange(queue.map((message) => message.update))
+    }
+  }
+
+  const queueChanged = () => {
+    if (!durableQueue) {
+      notifyQueue()
+    }
+  }
+
+  const trackSent = (message) => {
+    if (typeof message.updateId === "string") {
+      unacked.set(message.updateId, message)
+    }
+  }
+
+  const resendUnacked = () => {
+    for (const message of unacked.values()) {
+      if (!send(message)) {
+        break
+      }
     }
   }
 
   const flushQueue = () => {
     let sent = 0
     while (sent < queue.length && send(queue[sent])) {
+      trackSent(queue[sent])
       sent += 1
     }
     queue.splice(0, sent)
     if (sent > 0) {
-      queueChanged()
+      notifyQueue()
     }
     if (pendingPresence !== null && send(pendingPresence)) {
       pendingPresence = null
@@ -49,6 +83,17 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
     if (message.type === "history") {
       onHistory(message.updates || [])
     } else if (message.type === "update") {
+      if (typeof message.updateId === "string") {
+        unacked.delete(message.updateId)
+      } else if (typeof message.update === "string") {
+        // старый сервер без updateId: подтверждением служит эхо тела апдейта
+        for (const [id, pending] of unacked) {
+          if (pending.update === message.update) {
+            unacked.delete(id)
+            break
+          }
+        }
+      }
       onUpdate(message)
     } else if (message.type === "presence-list") {
       onPresenceList(message.users || [])
@@ -59,28 +104,42 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
     if (ws !== null && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
       return
     }
+    closedByUser = false
     onStatus("connecting")
-    ws = new WebSocket(url)
+    const socket = new WebSocket(url)
+    ws = socket
 
-    ws.onopen = () => {
+    socket.onopen = () => {
+      if (ws !== socket) {
+        return
+      }
       failCount = 0
       onStatus("online")
       send(buildHello())
+      resendUnacked()
       flushQueue()
     }
 
-    ws.onmessage = handleMessage
+    socket.onmessage = (event) => {
+      if (ws !== socket) {
+        return
+      }
+      handleMessage(event)
+    }
 
-    ws.onclose = (event) => {
+    socket.onclose = (event) => {
+      if (ws !== socket) {
+        return
+      }
       ws = null
       if (closedByUser) {
         return
       }
       onStatus("offline")
-      if (event.code === 1008) {
+      if (event.code === 1008 || event.code === 4009) {
         closedByUser = true
         if (onFatal !== undefined) {
-          onFatal(event.reason || "Соединение закрыто сервером")
+          onFatal(event.reason || "Соединение закрыто сервером", event.code)
         }
         return
       }
@@ -89,7 +148,7 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
       reconnectTimer = setTimeout(connect, delay)
     }
 
-    ws.onerror = () => {}
+    socket.onerror = () => {}
   }
 
   const close = () => {
@@ -104,9 +163,14 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
     }
   }
 
-  const sendUpdate = (clientId, update) => {
+  const sendUpdate = (clientId, update, updateId) => {
     const message = { type: "update", clientId, update }
-    if (!send(message)) {
+    if (typeof updateId === "string") {
+      message.updateId = updateId
+    }
+    if (send(message)) {
+      trackSent(message)
+    } else {
       queue.push(message)
       queueChanged()
     }
@@ -120,7 +184,9 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
   }
 
   const isOpen = () => ws !== null && ws.readyState === WebSocket.OPEN
-  const hasPendingUpdates = () => queue.length > 0 || (ws?.bufferedAmount ?? 0) > 0
+  const hasPendingUpdates = () => queue.length > 0 || unacked.size > 0 || (ws?.bufferedAmount ?? 0) > 0
+  const queuedUpdates = () => queue.map((message) => message.update)
+  const pendingItems = () => [...queue, ...unacked.values()].map((message) => ({ update: message.update, updateId: message.updateId }))
 
-  return { connect, close, sendUpdate, sendPresence, isOpen, hasPendingUpdates }
+  return { connect, close, sendUpdate, sendPresence, isOpen, hasPendingUpdates, queuedUpdates, pendingItems }
 }

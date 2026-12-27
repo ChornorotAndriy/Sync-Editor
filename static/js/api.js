@@ -8,7 +8,7 @@ class ApiError extends Error {
   }
 }
 
-const request = async (method, path, body, signal) => {
+const requestResponse = async (method, path, body, signal) => {
   const options = { method, headers: {}, signal }
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json"
@@ -26,7 +26,21 @@ const request = async (method, path, body, signal) => {
     }
     throw new ApiError(response.status, message)
   }
-  return response.json()
+  return response
+}
+
+const request = async (method, path, body, signal) =>
+  (await requestResponse(method, path, body, signal)).json()
+
+const withGeneration = async (response) => {
+  const data = await response.json()
+  const value = response.headers && typeof response.headers.get === "function"
+    ? response.headers.get("X-Room-Generation")
+    : null
+  if (typeof value === "string" && value.length > 0 && data !== null && typeof data === "object") {
+    data.generation = value
+  }
+  return data
 }
 
 export const checkHealth = () => request("GET", "/health")
@@ -39,11 +53,12 @@ export const getRoom = (roomId) => request("GET", `/rooms/${roomId}`)
 // limit идёт первым параметром: URL без limit остаётся байт-в-байт прежним,
 // а с limit заканчивается на after=<seq> (совместимо с существующими проверками)
 export const getHistory = (roomId, after, limit) =>
-  request("GET", `/rooms/${roomId}/history?` + (limit ? `limit=${limit}&after=${after}` : `after=${after}`))
+  requestResponse("GET", `/rooms/${roomId}/history?` + (limit ? `limit=${limit}&after=${after}` : `after=${after}`)).then(withGeneration)
 
 // доверенный серверный снимок для первого входа; старый сервер вернёт 404,
 // вызывающий молча откатится к полной истории (getHistory)
-export const getSnapshot = (roomId) => request("GET", `/rooms/${roomId}/snapshot`)
+export const getSnapshot = (roomId) =>
+  requestResponse("GET", `/rooms/${roomId}/snapshot`).then(withGeneration)
 
 export const getPresence = (roomId) => request("GET", `/rooms/${roomId}/presence`)
 

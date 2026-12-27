@@ -133,11 +133,21 @@ export const bindLanguage = (cm, select, doc) => {
 
   let timer
   let current
+  let lastSample
+  let lastDetected = "text/plain"
   const refresh = () => {
     clearTimeout(timer)
     const saved = settings.get("language")
     const manual = languages.has(saved)
-    const mode = manual ? saved : detectLanguage(cm.getRange({ line: 0, ch: 0 }, cm.posFromIndex(8192)))
+    let mode = saved
+    if (!manual) {
+      const sample = cm.getRange({ line: 0, ch: 0 }, cm.posFromIndex(8192))
+      if (sample !== lastSample) {
+        lastSample = sample
+        lastDetected = detectLanguage(sample)
+      }
+      mode = lastDetected
+    }
     const choice = manual ? saved : "auto"
     if (choice !== select.value) {
       select.value = choice

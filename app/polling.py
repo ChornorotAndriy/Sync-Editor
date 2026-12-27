@@ -29,7 +29,7 @@ class PollHub:
             waiters[event] = after
             try:
                 await asyncio.wait_for(event.wait(), timeout=remaining)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 return []
             finally:
                 waiters = self._waiters.get(room_id)

@@ -28,7 +28,8 @@ TOKEN_REFRESH_SKEW_SECONDS = 60
 ROOM_COOKIE = "sync_room"
 ROOM_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 GIST_URL_PATTERN = re.compile(
-    r"https://gist\.github\.com/(?:[a-z0-9-]+/)?([a-f0-9]{1,64})/?(?:[?#]\S*)?", re.I | re.ASCII
+    r"https://gist\.github\.com/(?:[a-z0-9-]+/)?([a-f0-9]{1,64})/?(?:[?#]\S*)?",
+    re.IGNORECASE | re.ASCII,
 )
 MAX_UPDATE_BYTES = 256 * 1024
 MAX_UPDATE_BASE64_CHARS = 4 * ((MAX_UPDATE_BYTES + 2) // 3)
@@ -180,12 +181,13 @@ async def get_history(
 ):
     _require_session(request)
     storage = request.app.state.storage
-    await asyncio.to_thread(storage.ensure_room, room_id)
-    await asyncio.to_thread(storage.touch_room, room_id)
-    updates = await asyncio.to_thread(storage.get_updates_since, room_id, after, limit)
-    last_seq = await asyncio.to_thread(storage.last_seq, room_id)
-    payload = {"updates": updates, "lastSeq": last_seq}
+    page = await asyncio.to_thread(storage.history_page, room_id, after, limit)
+    payload = {"updates": page["updates"], "lastSeq": page["lastSeq"]}
     response.headers["Vary"] = "Accept-Encoding"
+    headers = {"Vary": "Accept-Encoding"}
+    if page["generation"] is not None:
+        response.headers["X-Room-Generation"] = page["generation"]
+        headers["X-Room-Generation"] = page["generation"]
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     # прозрачная компрессия первой загрузки истории для поддерживающих клиентов:
     # браузерный fetch сам шлёт Accept-Encoding: gzip и распаковывает ответ,
@@ -194,11 +196,8 @@ async def get_history(
         "accept-encoding", ""
     ).lower():
         compressed = await asyncio.to_thread(gzip.compress, body, 6)
-        return Response(
-            content=compressed,
-            media_type="application/json",
-            headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
-        )
+        headers["Content-Encoding"] = "gzip"
+        return Response(content=compressed, media_type="application/json", headers=headers)
     return payload
 
 
@@ -214,22 +213,29 @@ async def get_room_snapshot(request: Request, room_id: str, response: Response):
     """
     _require_session(request)
     storage = request.app.state.storage
-    await asyncio.to_thread(storage.ensure_room, room_id)
-    await asyncio.to_thread(storage.touch_room, room_id)
+
+    def _load_snapshot_page():
+        storage.ensure_room(room_id)
+        storage.touch_room(room_id)
+        snapshots.get_or_build_snapshot(storage, room_id)
+        return storage.snapshot_page(room_id)
+
     # сборка (когда нужна) идёт в рабочем потоке и не блокирует event loop
-    snapshot = await asyncio.to_thread(snapshots.get_or_build_snapshot, storage, room_id)
-    payload = {"snapshot": snapshot}
+    page = await asyncio.to_thread(_load_snapshot_page)
+    generation = page["generation"]
+    payload = {"snapshot": page["snapshot"]}
     response.headers["Vary"] = "Accept-Encoding"
+    headers = {"Vary": "Accept-Encoding"}
+    if generation is not None:
+        response.headers["X-Room-Generation"] = generation
+        headers["X-Room-Generation"] = generation
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     if len(body) > HISTORY_COMPRESS_MIN_BYTES and "gzip" in request.headers.get(
         "accept-encoding", ""
     ).lower():
         compressed = await asyncio.to_thread(gzip.compress, body, 6)
-        return Response(
-            content=compressed,
-            media_type="application/json",
-            headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
-        )
+        headers["Content-Encoding"] = "gzip"
+        return Response(content=compressed, media_type="application/json", headers=headers)
     return payload
 
 

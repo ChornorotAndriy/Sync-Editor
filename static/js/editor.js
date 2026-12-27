@@ -61,23 +61,60 @@ export const createEditor = (textarea, { doc, onLocalChange }) => {
   const disposeLanguage = bindLanguage(cm, document.querySelector("[data-language]"), doc)
   let applyingRemote = false
 
-  cm.on("changes", (instance, changes) => {
-    if (applyingRemote) {
+  let anchorValid = false
+  let anchorLine = 0
+  let anchorCh = 0
+  let anchorIndex = 0
+
+  const offsetOf = (pos) => {
+    if (anchorValid) {
+      let line = anchorLine
+      let index = anchorIndex - anchorCh
+      let intact = true
+      while (line < pos.line) {
+        const text = cm.getLine(line)
+        if (text === undefined || text === null) {
+          intact = false
+          break
+        }
+        index += text.length + 1
+        line += 1
+      }
+      while (intact && line > pos.line) {
+        line -= 1
+        const text = cm.getLine(line)
+        if (text === undefined || text === null) {
+          intact = false
+          break
+        }
+        index -= text.length + 1
+      }
+      if (intact) {
+        return index + pos.ch
+      }
+    }
+    return cm.indexFromPos(pos)
+  }
+
+  cm.on("beforeChange", (instance, change) => {
+    if (applyingRemote || change.origin === "remote") {
+      anchorValid = false
       return
     }
-    const edits = []
-    for (const change of changes) {
-      if (change.origin === "remote") {
-        continue
-      }
-      edits.push({
-        offset: instance.indexFromPos(change.from),
-        removedText: change.removed.join("\n"),
-        insertedText: change.text.join("\n"),
-      })
+    const offset = offsetOf(change.from)
+    const removedText = instance.getRange(change.from, change.to)
+    const insertedText = change.text.join("\n")
+    if (change.text.length === 1) {
+      anchorLine = change.from.line
+      anchorCh = change.from.ch + change.text[0].length
+    } else {
+      anchorLine = change.from.line + change.text.length - 1
+      anchorCh = change.text[change.text.length - 1].length
     }
-    if (edits.length > 0) {
-      onLocalChange(edits)
+    anchorIndex = offset + insertedText.length
+    anchorValid = true
+    if (removedText.length > 0 || insertedText.length > 0) {
+      onLocalChange([{ offset, removedText, insertedText }])
     }
   })
 

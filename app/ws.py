@@ -7,9 +7,15 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
-from .api import HISTORY_DEFAULT_LIMIT, SESSION_COOKIE, client_ip, display_name, valid_update
+from .api import (
+    HISTORY_DEFAULT_LIMIT,
+    SESSION_COOKIE,
+    client_ip,
+    display_name,
+    valid_update,
+)
 from .rooms import WS_SEND_TIMEOUT_SECONDS
-from .storage import StorageFullError
+from .storage import GenerationMismatchError, StorageFullError
 
 router = APIRouter()
 
@@ -74,7 +80,13 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
 
     try:
         hello = await asyncio.wait_for(websocket.receive_json(), HELLO_TIMEOUT_SECONDS)
-    except Exception:
+    except Exception as exc:
+        if isinstance(
+            exc, (WebSocketDisconnect, TimeoutError, OSError, RuntimeError, ValueError, KeyError)
+        ):
+            logger.debug("Hello receive failed in room %s (%s)", room_id, type(exc).__name__)
+        else:
+            logger.exception("Unexpected hello receive failure in room %s", room_id)
         await websocket.close(code=1002)
         return
 
@@ -88,12 +100,16 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
         return
 
     client_id = str(hello["clientId"])
+    author_key = f"user:{session['login']}"
     user = hello.get("user") or {}
     if isinstance(user, dict):
         user["name"] = display_name(session, user.get("name"))
     # новый клиент просит подтверждение без эха тела апдейта; старые клиенты
     # (без флага) по-прежнему получают полное эхо — совместимость сохранена
     ack_only = hello.get("ackOnly") is True
+    client_generation = hello.get("generation")
+    if not isinstance(client_generation, str) or not client_generation:
+        client_generation = None
     try:
         last_seq = int(hello.get("lastSeq") or 0)
     except (TypeError, ValueError):
@@ -109,6 +125,11 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
     except StorageFullError:
         await websocket.close(code=1008, reason="хранилище переполнено")
         return
+    if client_generation is not None:
+        current_generation = await asyncio.to_thread(state.storage.room_generation, room_id)
+        if current_generation != client_generation:
+            await websocket.close(code=4009, reason="устаревшее поколение комнаты")
+            return
     previous = state.rooms.get_clients(room_id).get(client_id)
     state.rooms.add_client(room_id, client_id, websocket, user)
     state.presence.update(room_id, client_id, user)
@@ -136,8 +157,15 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
                     ),
                     WS_SEND_TIMEOUT_SECONDS,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                if isinstance(exc, (WebSocketDisconnect, TimeoutError, OSError, RuntimeError)):
+                    logger.debug(
+                        "Presence send to previous socket in room %s failed (%s)",
+                        room_id,
+                        type(exc).__name__,
+                    )
+                else:
+                    logger.exception("Unexpected presence send failure in room %s", room_id)
 
         while True:
             message = await websocket.receive_json()
@@ -147,36 +175,81 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
 
             if message_type == "update":
                 update = message.get("update")
-                if not valid_update(update):
+                if update is None or not valid_update(update):
                     continue
+                update_id = message.get("updateId")
+                if not isinstance(update_id, str) or not update_id or len(update_id) > 128:
+                    update_id = None
                 # append и рассылка под одним замком комнаты: вынос SQLite в
                 # поток не должен менять порядок доставки seq получателям
                 async with state.rooms.lock_for(room_id):
-                    room_bytes = await asyncio.to_thread(state.storage.room_bytes, room_id)
-                    if room_bytes + len(update) > state.storage.max_room_bytes:
-                        await websocket.close(code=1008, reason="комната переполнена")
-                        return
-                    try:
-                        seq = await asyncio.to_thread(state.storage.append_update, room_id, update)
-                    except StorageFullError:
-                        await websocket.close(code=1008, reason="хранилище переполнено")
-                        return
-                    state.poll.notify(room_id, seq)
-                    await state.rooms.broadcast_locked(
-                        room_id,
-                        {
+                    known_seq = None
+                    if update_id is not None:
+                        known = await asyncio.to_thread(
+                            state.storage.find_client_update, room_id, author_key, update_id
+                        )
+                        if known is not None and known["update"] == update:
+                            known_seq = known["seq"]
+                    if known_seq is not None:
+                        await state.rooms.send_to_client_locked(
+                            room_id,
+                            client_id,
+                            {
+                                "type": "update",
+                                "clientId": client_id,
+                                "seq": known_seq,
+                                "updateId": update_id,
+                            },
+                        )
+                    else:
+                        room_bytes = await asyncio.to_thread(state.storage.room_bytes, room_id)
+                        if room_bytes + len(update) > state.storage.max_room_bytes:
+                            await websocket.close(code=1008, reason="комната переполнена")
+                            return
+                        try:
+                            if update_id is None and client_generation is None:
+                                seq = await asyncio.to_thread(
+                                    state.storage.append_update, room_id, update
+                                )
+                            elif update_id is None:
+                                seq = await asyncio.to_thread(
+                                    state.storage.append_update,
+                                    room_id,
+                                    update,
+                                    expected_generation=client_generation,
+                                )
+                            else:
+                                seq = await asyncio.to_thread(
+                                    state.storage.append_update,
+                                    room_id,
+                                    update,
+                                    client_id=author_key,
+                                    update_id=update_id,
+                                    expected_generation=client_generation,
+                                )
+                        except StorageFullError:
+                            await websocket.close(code=1008, reason="хранилище переполнено")
+                            return
+                        except GenerationMismatchError:
+                            await websocket.close(code=4009, reason="устаревшее поколение комнаты")
+                            return
+                        state.poll.notify(room_id, seq)
+                        full_message = {
                             "type": "update",
                             "clientId": client_id,
                             "seq": seq,
                             "update": update,
-                        },
-                        exclude_client_id=client_id if ack_only else None,
-                        exclude_ack=(
-                            {"type": "update", "clientId": client_id, "seq": seq}
-                            if ack_only
-                            else None
-                        ),
-                    )
+                        }
+                        ack_message = {"type": "update", "clientId": client_id, "seq": seq}
+                        if update_id is not None:
+                            full_message["updateId"] = update_id
+                            ack_message["updateId"] = update_id
+                        await state.rooms.broadcast_locked(
+                            room_id,
+                            full_message,
+                            exclude_client_id=client_id if ack_only else None,
+                            exclude_ack=ack_message if ack_only else None,
+                        )
                 state.rooms.cleanup_lock(room_id)
             elif message_type == "presence":
                 user = message.get("user")
