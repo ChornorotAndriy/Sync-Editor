@@ -50,10 +50,7 @@ export const toBase64 = (bytes) => {
 }
 
 export const fromBase64 = (text) => {
-  const binary = window.atob(text)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i)
-  }
-  return bytes
+  // нативный проход Uint8Array.from вместо явного JS-цикла по каждому байту:
+  // заметно быстрее на большой истории, результат идентичен
+  return Uint8Array.from(window.atob(text), (char) => char.charCodeAt(0))
 }

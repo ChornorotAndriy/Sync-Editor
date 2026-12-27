@@ -28,6 +28,11 @@ export const createPresence = ({ roomId, name, sendWs, isWsOpen, onUsers }) => {
     }
     refresh()
     timer = setInterval(refresh, PRESENCE_REFRESH_MS)
+    // фоновый heartbeat не должен удерживать процесс (node-тесты, CLI);
+    // в браузере setInterval возвращает число, и unref отсутствует — без эффекта
+    if (typeof timer?.unref === "function") {
+      timer.unref()
+    }
   }
 
   const stop = () => {

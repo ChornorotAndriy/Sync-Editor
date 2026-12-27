@@ -36,15 +36,22 @@ export const createRoom = (roomId, initialUpdates) =>
 
 export const getRoom = (roomId) => request("GET", `/rooms/${roomId}`)
 
-export const getHistory = (roomId, after) => request("GET", `/rooms/${roomId}/history?after=${after}`)
+// limit идёт первым параметром: URL без limit остаётся байт-в-байт прежним,
+// а с limit заканчивается на after=<seq> (совместимо с существующими проверками)
+export const getHistory = (roomId, after, limit) =>
+  request("GET", `/rooms/${roomId}/history?` + (limit ? `limit=${limit}&after=${after}` : `after=${after}`))
+
+// доверенный серверный снимок для первого входа; старый сервер вернёт 404,
+// вызывающий молча откатится к полной истории (getHistory)
+export const getSnapshot = (roomId) => request("GET", `/rooms/${roomId}/snapshot`)
 
 export const getPresence = (roomId) => request("GET", `/rooms/${roomId}/presence`)
 
 export const postPresence = (roomId, clientId, user) =>
   request("POST", `/rooms/${roomId}/presence`, { clientId, user })
 
-export const pollUpdates = (roomId, after, timeout) =>
-  request("GET", `/rooms/${roomId}/poll?after=${after}&timeout=${timeout}`)
+export const pollUpdates = (roomId, after, timeout, signal) =>
+  request("GET", `/rooms/${roomId}/poll?after=${after}&timeout=${timeout}`, undefined, signal)
 
 export const getGitHubUser = () => request("GET", "/github/me")
 

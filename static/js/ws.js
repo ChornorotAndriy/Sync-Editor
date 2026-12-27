@@ -1,12 +1,20 @@
 const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000]
 
-export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPresenceList, onStatus, onFatal }) => {
+export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPresenceList, onStatus, onFatal, initialUpdates = [], onQueueChange }) => {
   let ws = null
   let closedByUser = false
   let reconnectTimer = null
   let failCount = 0
-  const queue = []
+  // очередь переживает перезагрузку страницы: initialUpdates восстанавливается
+  // из хранилища вкладки, onQueueChange сохраняет каждое изменение очереди
+  const queue = initialUpdates.map((update) => ({ type: "update", update }))
   let pendingPresence = null
+
+  const queueChanged = () => {
+    if (onQueueChange !== undefined) {
+      onQueueChange(queue.map((message) => message.update))
+    }
+  }
 
   const flushQueue = () => {
     let sent = 0
@@ -14,6 +22,9 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
       sent += 1
     }
     queue.splice(0, sent)
+    if (sent > 0) {
+      queueChanged()
+    }
     if (pendingPresence !== null && send(pendingPresence)) {
       pendingPresence = null
     }
@@ -97,6 +108,7 @@ export const createConnection = ({ url, buildHello, onHistory, onUpdate, onPrese
     const message = { type: "update", clientId, update }
     if (!send(message)) {
       queue.push(message)
+      queueChanged()
     }
   }
 

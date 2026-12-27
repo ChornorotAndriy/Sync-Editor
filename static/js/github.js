@@ -32,8 +32,21 @@ export const createGitHubActions = ({ roomId, getText, hasPendingUpdates, onErro
     loginEl.hidden = true
     saveEl.hidden = false
     logoutEl.hidden = false
-    const { gist } = await getRoomGist(roomId)
-    showLink(gist)
+    try {
+      const { gist } = await getRoomGist(roomId)
+      showLink(gist)
+    } catch (error) {
+      console.warn("Gist link refresh failed", error)
+      showLink(null)
+    }
+  }
+
+  // при фатальном закрытии WS (например, истекла сессия) вход снова доступен
+  const showLogin = () => {
+    loginEl.hidden = false
+    importEl.hidden = true
+    saveEl.hidden = true
+    logoutEl.hidden = true
   }
 
   saveEl.addEventListener("click", async () => {
@@ -60,5 +73,5 @@ export const createGitHubActions = ({ roomId, getText, hasPendingUpdates, onErro
     await refresh(null)
   })
 
-  return { refresh }
+  return { refresh, showLogin }
 }
