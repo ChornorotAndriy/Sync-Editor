@@ -31,7 +31,7 @@ export const applyUpdate = (doc, bytes) => {
   }
 }
 
-export const applyUpdates = (doc, updates) => {
+export const applyUpdates = (doc, updates, requireAll = false) => {
   if (!Array.isArray(updates)) {
     return false
   }
@@ -41,7 +41,7 @@ export const applyUpdates = (doc, updates) => {
       batch.push(bytes)
     }
   }
-  if (batch.length === 0) {
+  if (batch.length === 0 || (requireAll && batch.length !== updates.length)) {
     return false
   }
   if (typeof doc.importBatch === "function") {
@@ -56,6 +56,8 @@ export const applyUpdates = (doc, updates) => {
   for (const bytes of batch) {
     if (applyUpdate(doc, bytes)) {
       applied = true
+    } else if (requireAll) {
+      return false
     }
   }
   return applied

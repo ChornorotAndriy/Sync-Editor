@@ -18,19 +18,20 @@ class PollHub:
         loop = asyncio.get_event_loop()
         deadline = loop.time() + timeout
         while True:
-            updates = await asyncio.to_thread(storage.get_updates_since, room_id, after, limit)
-            if updates:
-                return updates
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                return []
             event = asyncio.Event()
             waiters = self._waiters.setdefault(room_id, {})
             waiters[event] = after
             try:
-                await asyncio.wait_for(event.wait(), timeout=remaining)
-            except TimeoutError:
-                return []
+                updates = await asyncio.to_thread(storage.get_updates_since, room_id, after, limit)
+                if updates:
+                    return updates
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    return []
+                try:
+                    await asyncio.wait_for(event.wait(), timeout=remaining)
+                except TimeoutError:
+                    return []
             finally:
                 waiters = self._waiters.get(room_id)
                 if waiters is not None:

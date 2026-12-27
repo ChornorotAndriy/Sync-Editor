@@ -331,7 +331,11 @@ class Storage:
     def append_update(
         self, room_id, update_base64, client_id=None, update_id=None, expected_generation=None
     ):
-        size = len(update_base64)
+        return self.append_many(
+            room_id, [(update_id, update_base64)], client_id, expected_generation
+        )[0][0]
+
+    def append_many(self, room_id, entries, client_id, expected_generation):
         with self._lock:
             if expected_generation is not None:
                 room = self._conn.execute(
@@ -339,80 +343,63 @@ class Storage:
                 ).fetchone()
                 if room is None or room["generation"] != expected_generation:
                     raise GenerationMismatchError("поколение комнаты изменилось")
-            if update_id is not None:
-                existing = self._conn.execute(
-                    "SELECT seq, update_base64 FROM updates "
-                    "WHERE room_id = ? AND client_id = ? AND update_id = ?",
-                    (room_id, client_id, update_id),
-                ).fetchone()
-                if existing is not None:
-                    if existing["update_base64"] == update_base64:
-                        return existing["seq"]
-                    client_id = None
-                    update_id = None
-            if self._total_bytes + size > self.max_total_bytes:
-                raise StorageFullError("глобальный лимит хранилища исчерпан")
+            seq = self._room_seq.get(room_id)
+            if seq is None:
+                seq = self._conn.execute(
+                    "SELECT COALESCE(MAX(seq), 0) FROM updates WHERE room_id = ?", (room_id,)
+                ).fetchone()[0]
+            room_size = self._bytes_locked(room_id)
+            start_seq = seq
+            added = 0
+            results = []
+            created = False
             try:
-                created = False
-                if room_id not in self._known_rooms:
-                    cursor = self._conn.execute(
-                        "INSERT OR IGNORE INTO rooms(id, created_at, generation) VALUES (?, ?, ?)",
-                        (room_id, _now(), uuid.uuid4().hex),
-                    )
-                    created = bool(cursor.rowcount)
-                    if created:
-                        if self._room_count >= self.max_rooms:
-                            raise StorageFullError("достигнут лимит числа комнат")
-                        self._conn.execute(
-                            "INSERT OR IGNORE INTO room_sizes(room_id, bytes) VALUES (?, 0)",
-                            (room_id,),
+                for update_id, data in entries:
+                    if update_id is not None:
+                        existing = self._conn.execute(
+                            "SELECT seq, update_base64 FROM updates "
+                            "WHERE room_id = ? AND client_id = ? AND update_id = ?",
+                            (room_id, client_id, update_id),
+                        ).fetchone()
+                        if existing is not None:
+                            if existing["update_base64"] == data:
+                                results.append((existing["seq"], False))
+                                continue
+                            update_id = None
+                    added += len(data)
+                    if self._total_bytes + added > self.max_total_bytes:
+                        raise StorageFullError("глобальный лимит хранилища исчерпан")
+                    if room_size + added > self.max_room_bytes:
+                        raise StorageFullError("комната переполнена")
+                    if not created and room_id not in self._known_rooms:
+                        cursor = self._conn.execute(
+                            "INSERT OR IGNORE INTO rooms(id, created_at, generation) VALUES (?, ?, ?)",
+                            (room_id, _now(), uuid.uuid4().hex),
                         )
-                seq = self._room_seq.get(room_id)
-                if seq is None:
-                    seq = self._conn.execute(
-                        "SELECT COALESCE(MAX(seq), 0) AS seq FROM updates WHERE room_id = ?",
-                        (room_id,),
-                    ).fetchone()["seq"]
-                seq += 1
-                # размер комнаты до вставки новой строки: иначе новая правка
-                # учитывалась бы дважды (в SUM и в прибавляемом размере)
-                room_size = self._bytes_locked(room_id)
-                if update_id is None:
-                    self._conn.execute(
-                        "INSERT INTO updates(room_id, seq, update_base64, created_at) "
-                        "VALUES (?, ?, ?, ?)",
-                        (room_id, seq, update_base64, _now()),
-                    )
-                else:
+                        created = bool(cursor.rowcount)
+                        if created and self._room_count >= self.max_rooms:
+                            raise StorageFullError("достигнут лимит числа комнат")
+                    seq += 1
                     self._conn.execute(
                         "INSERT INTO updates(room_id, seq, update_base64, created_at, "
                         "client_id, update_id) VALUES (?, ?, ?, ?, ?, ?)",
-                        (room_id, seq, update_base64, _now(), client_id, update_id),
+                        (room_id, seq, data, _now(), client_id if update_id else None, update_id),
                     )
-                self._persist_size_locked(room_id, room_size + size)
+                    results.append((seq, True))
+                if seq == start_seq:
+                    return results
+                self._persist_size_locked(room_id, room_size + added)
                 self._conn.commit()
-            except sqlite3.IntegrityError:
-                self._conn.rollback()
-                existing = self._conn.execute(
-                    "SELECT seq, update_base64 FROM updates "
-                    "WHERE room_id = ? AND client_id = ? AND update_id = ?",
-                    (room_id, client_id, update_id),
-                ).fetchone()
-                if existing is None or existing["update_base64"] != update_base64:
-                    raise
-                return existing["seq"]
             except BaseException:
-                # ошибка записи откатывает и данные, и счётчики квоты
                 self._conn.rollback()
                 raise
-            # счётчики меняются только после успешного коммита
             if created:
                 self._room_count += 1
             self._known_rooms.add(room_id)
-            self._room_bytes[room_id] = room_size + size
+            self._room_bytes[room_id] = room_size + added
             self._room_seq[room_id] = seq
-            self._total_bytes += size
-        return seq
+            self._total_bytes += added
+            return results
 
     def get_updates_since(self, room_id, after, limit):
         with self._lock:
