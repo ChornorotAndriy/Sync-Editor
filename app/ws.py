@@ -14,7 +14,7 @@ from .api import (
     display_name,
     valid_update,
 )
-from .rooms import WS_SEND_TIMEOUT_SECONDS
+from .rooms import BATCH_BYTES, BATCH_LIMIT, BATCH_WINDOW, WS_SEND_TIMEOUT_SECONDS
 from .storage import GenerationMismatchError, StorageFullError
 
 router = APIRouter()
@@ -68,6 +68,53 @@ async def broadcast_presence_list(state, room_id, force=False):
         return
     cache[room_id] = signature
     await state.rooms.broadcast(room_id, {"type": "presence-list", "users": users})
+
+
+def _submitted(message):
+    entries = message.get("updates")
+    if not isinstance(entries, list) or not 1 <= len(entries) <= BATCH_LIMIT:
+        return None
+    if len(json.dumps(message, separators=(",", ":"), ensure_ascii=False).encode()) > BATCH_BYTES:
+        return None
+    items = []
+    seen = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            return None
+        key = entry.get("updateId")
+        if not isinstance(key, str) or not 1 <= len(key) <= 128 or key in seen:
+            return None
+        if not valid_update(entry.get("update")):
+            return None
+        items.append((key, entry["update"]))
+        seen.add(key)
+    return items
+
+
+async def _save(state, room_id, generation, client_id, author, ack_only, entries, legacy):
+    async with state.rooms.lock_for(room_id):
+        if len(entries) == 1 and entries[0][0] is None and legacy:
+            seq = await asyncio.to_thread(state.storage.append_update, room_id, entries[0][1])
+            results = [(seq, True)]
+        else:
+            results = await asyncio.to_thread(
+                state.storage.append_many, room_id, entries, author, generation
+            )
+        for (update_id, data), (seq, inserted) in zip(entries, results, strict=True):
+            ack = {"type": "update", "clientId": client_id, "seq": seq}
+            if update_id is not None:
+                ack["updateId"] = update_id
+            if not inserted:
+                state.rooms.confirm(room_id, client_id, ack)
+                continue
+            state.poll.notify(room_id, seq)
+            state.rooms.publish(
+                room_id,
+                generation,
+                {**ack, "update": data},
+                client_id if ack_only else None,
+                ack if ack_only else None,
+            )
 
 
 @router.websocket("/ws/{room_id}")
@@ -125,13 +172,15 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
     except StorageFullError:
         await websocket.close(code=1008, reason="хранилище переполнено")
         return
-    if client_generation is not None:
-        current_generation = await asyncio.to_thread(state.storage.room_generation, room_id)
-        if current_generation != client_generation:
-            await websocket.close(code=4009, reason="устаревшее поколение комнаты")
-            return
+    current_generation = await asyncio.to_thread(state.storage.room_generation, room_id)
+    if client_generation is not None and current_generation != client_generation:
+        await websocket.close(code=4009, reason="устаревшее поколение комнаты")
+        return
+    batches = hello.get("receiveBatchV1") is True and BATCH_WINDOW > 0
     previous = state.rooms.get_clients(room_id).get(client_id)
-    state.rooms.add_client(room_id, client_id, websocket, user)
+    state.rooms.add_client(
+        room_id, client_id, websocket, user, batches=batches, generation=current_generation
+    )
     state.presence.update(room_id, client_id, user)
     await asyncio.to_thread(state.storage.touch_room, room_id)
 
@@ -140,7 +189,10 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
             updates = await asyncio.to_thread(
                 state.storage.get_updates_since, room_id, last_seq, HISTORY_DEFAULT_LIMIT
             )
-            await websocket.send_json({"type": "history", "updates": updates})
+            history = {"type": "history", "updates": updates}
+            if batches:
+                history["acceptBatchV1"] = True
+            await websocket.send_json(history)
             if len(updates) < HISTORY_DEFAULT_LIMIT:
                 break
             last_seq = updates[-1]["seq"]
@@ -171,85 +223,35 @@ async def ws_endpoint(websocket: WebSocket, room_id: str):
             message = await websocket.receive_json()
             if not isinstance(message, dict):
                 continue
+            if not state.rooms.is_current(room_id, client_id, websocket):
+                return
             message_type = message.get("type")
 
-            if message_type == "update":
-                update = message.get("update")
-                if update is None or not valid_update(update):
-                    continue
-                update_id = message.get("updateId")
-                if not isinstance(update_id, str) or not update_id or len(update_id) > 128:
-                    update_id = None
-                # append и рассылка под одним замком комнаты: вынос SQLite в
-                # поток не должен менять порядок доставки seq получателям
-                async with state.rooms.lock_for(room_id):
-                    known_seq = None
-                    if update_id is not None:
-                        known = await asyncio.to_thread(
-                            state.storage.find_client_update, room_id, author_key, update_id
-                        )
-                        if known is not None and known["update"] == update:
-                            known_seq = known["seq"]
-                    if known_seq is not None:
-                        await state.rooms.send_to_client_locked(
-                            room_id,
-                            client_id,
-                            {
-                                "type": "update",
-                                "clientId": client_id,
-                                "seq": known_seq,
-                                "updateId": update_id,
-                            },
-                        )
-                    else:
-                        room_bytes = await asyncio.to_thread(state.storage.room_bytes, room_id)
-                        if room_bytes + len(update) > state.storage.max_room_bytes:
-                            await websocket.close(code=1008, reason="комната переполнена")
-                            return
-                        try:
-                            if update_id is None and client_generation is None:
-                                seq = await asyncio.to_thread(
-                                    state.storage.append_update, room_id, update
-                                )
-                            elif update_id is None:
-                                seq = await asyncio.to_thread(
-                                    state.storage.append_update,
-                                    room_id,
-                                    update,
-                                    expected_generation=client_generation,
-                                )
-                            else:
-                                seq = await asyncio.to_thread(
-                                    state.storage.append_update,
-                                    room_id,
-                                    update,
-                                    client_id=author_key,
-                                    update_id=update_id,
-                                    expected_generation=client_generation,
-                                )
-                        except StorageFullError:
-                            await websocket.close(code=1008, reason="хранилище переполнено")
-                            return
-                        except GenerationMismatchError:
-                            await websocket.close(code=4009, reason="устаревшее поколение комнаты")
-                            return
-                        state.poll.notify(room_id, seq)
-                        full_message = {
-                            "type": "update",
-                            "clientId": client_id,
-                            "seq": seq,
-                            "update": update,
-                        }
-                        ack_message = {"type": "update", "clientId": client_id, "seq": seq}
-                        if update_id is not None:
-                            full_message["updateId"] = update_id
-                            ack_message["updateId"] = update_id
-                        await state.rooms.broadcast_locked(
-                            room_id,
-                            full_message,
-                            exclude_client_id=client_id if ack_only else None,
-                            exclude_ack=ack_message if ack_only else None,
-                        )
+            if message_type in ("update", "submitBatch"):
+                if message_type == "submitBatch":
+                    entries = _submitted(message) if batches else None
+                    if not entries:
+                        await websocket.close(code=1008, reason="некорректный пакет")
+                        return
+                else:
+                    update = message.get("update")
+                    if not valid_update(update):
+                        continue
+                    update_id = message.get("updateId")
+                    if not isinstance(update_id, str) or not 1 <= len(update_id) <= 128:
+                        update_id = None
+                    entries = [(update_id, update)]
+                try:
+                    await _save(
+                        state, room_id, current_generation, client_id, author_key, ack_only, entries,
+                        client_generation is None and not batches,
+                    )
+                except StorageFullError:
+                    await websocket.close(code=1008, reason="хранилище переполнено")
+                    return
+                except GenerationMismatchError:
+                    await websocket.close(code=4009, reason="устаревшее поколение комнаты")
+                    return
                 state.rooms.cleanup_lock(room_id)
             elif message_type == "presence":
                 user = message.get("user")

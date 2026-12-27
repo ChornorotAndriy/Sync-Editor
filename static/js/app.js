@@ -1,5 +1,5 @@
 import { createRoom, getGitHubUser, getHistory } from "./api.js"
-import { createConnection } from "./ws.js"
+import { createConnection } from "./ws.js?v=2"
 import { createPoller } from "./polling.js"
 import { createPresence } from "./presence.js"
 import {
@@ -9,8 +9,8 @@ import {
   commit,
   onLocalUpdates,
   onRemoteTextChanges,
-} from "./loro.js"
-import * as loroModule from "./loro.js"
+} from "./loro.js?v=2"
+import * as loroModule from "./loro.js?v=2"
 import { createEditor } from "./editor.js"
 import { createGitHubActions } from "./github.js"
 import { askJoinName, hideError, setRoom, setStatus, setUsers, showError } from "./ui.js"
@@ -282,7 +282,7 @@ const start = async () => {
       }
       if (typeof loroModule.applyUpdates === "function") {
         try {
-          return loroModule.applyUpdates(doc, bytesList)
+          return loroModule.applyUpdates(doc, bytesList, true)
         } catch {
           return false
         }
@@ -296,54 +296,29 @@ const start = async () => {
       return ok
     }
 
-    const importEntry = (entry) => {
-      const imported = applyUpdate(doc, fromBase64(entry.update))
-      if (imported) {
-        docDirty = true
-        if (entry.seq > lastSeq) {
-          lastSeq = entry.seq
-        }
-      }
-    }
-
-    // пакетный импорт страницы истории; при неудаче — поштучный откат, чтобы
-    // частичный сбой не продвигал watermark дальше непроимпортированных записей
     const importBatch = (entries) => {
       if (entries.length === 0) {
-        return
+        return true
       }
-      let bytesList = null
       try {
-        bytesList = entries.map((entry) => fromBase64(entry.update))
-      } catch {
-        bytesList = null
-      }
-      if (bytesList !== null && applyBatchBytes(bytesList)) {
-        for (const entry of entries) {
-          if (entry.seq > lastSeq) {
-            lastSeq = entry.seq
-          }
+        const bytes = entries.map((entry) => fromBase64(entry.update))
+        const ok = bytes.length === 1 ? applyUpdate(doc, bytes[0]) : applyBatchBytes(bytes)
+        if (!ok) {
+          return false
         }
-        docDirty = true
-        return
+      } catch {
+        return false
       }
+      docDirty = true
       for (const entry of entries) {
-        importEntry(entry)
+        lastSeq = Math.max(lastSeq, entry.seq)
       }
+      return true
     }
 
-    // повторные доставки (пересечение HTTP-истории, WS и long-poll) не
-    // декодируются и не импортируются заново; пока дыра открыта, запоздавшие
-    // записи с seq <= lastSeq обязаны примениться (Loro отбросит дубликаты)
-    const applyIncoming = (entry) => {
-      if (entry.seq <= (gapFrom ?? lastSeq)) {
-        return
-      }
-      importEntry(entry)
-    }
     const applyIncomingBatch = (entries) => {
       const floor = gapFrom ?? lastSeq
-      importBatch(entries.filter((entry) => entry.seq > floor))
+      return importBatch(entries.filter((entry) => entry.seq > floor))
     }
 
     const noteGap = () => {
@@ -383,13 +358,16 @@ const start = async () => {
               return
             }
             if (history.updates.length === 0) {
+              if (gapFrom !== null && after < Math.max(lastSeq, history.lastSeq)) {
+                throw new Error("Сервер вернул неполную историю")
+              }
               break
             }
-            importBatch(history.updates)
+            if (history.updates.some((entry, index) => entry.seq !== after + index + 1) ||
+                !importBatch(history.updates)) {
+              throw new Error("Не удалось восстановить пропущенные правки")
+            }
             const nextAfter = history.updates[history.updates.length - 1].seq
-            if (nextAfter <= after) {
-              break
-            }
             after = nextAfter
           }
           if (!catchUpAgain) {
@@ -461,7 +439,9 @@ const start = async () => {
         if (history.updates.length === 0) {
           break
         }
-        applyIncomingBatch(history.updates)
+        if (!applyIncomingBatch(history.updates)) {
+          throw new Error("Не удалось загрузить историю комнаты")
+        }
         const nextAfter = history.updates[history.updates.length - 1].seq
         if (nextAfter <= after) {
           break
@@ -571,15 +551,46 @@ const start = async () => {
       }
     }
 
+    const receive = (entries, live = false) => {
+      let cursor = lastSeq
+      const incoming = []
+      let gap = false
+      for (const entry of entries) {
+        if (entry.seq > cursor + 1) {
+          gap = true
+        }
+        cursor = Math.max(cursor, entry.seq)
+        if (!live || entry.clientId !== presence.clientId) {
+          incoming.push(entry)
+        }
+      }
+      if (gap) {
+        noteGap()
+      }
+      if (!applyIncomingBatch(incoming)) {
+        noteGap()
+        return false
+      }
+      if (live) {
+        for (const item of entries) {
+          if (item.clientId !== presence.clientId) {
+            continue
+          }
+          lastSeq = Math.max(lastSeq, item.seq)
+          if (typeof item.updateId === "string") {
+            removeDraft(user?.login, roomId, item.updateId)
+          } else if (typeof item.update === "string") {
+            removeDraftByUpdate(user?.login, roomId, item.update)
+          }
+        }
+      }
+      return true
+    }
+
     const poller = createPoller({
       roomId,
       getAfter: () => lastSeq,
-      onUpdates: (updates) => {
-        if (updates.length > 0 && updates[0].seq > lastSeq + 1) {
-          noteGap()
-        }
-        applyIncomingBatch(updates)
-      },
+      onUpdates: (updates) => receive(updates),
     })
 
     let connection = null
@@ -612,36 +623,17 @@ const start = async () => {
           // свои апдейты уже применены локально: нужно подтверждение seq,
           // а не эхо тела (старый сервер просто пришлёт полное эхо — совместимо)
           ackOnly: true,
+          receiveBatchV1: true,
         }
         if (generation !== null) {
           hello.generation = generation
         }
         return hello
       },
-      onHistory: (updates) => {
-        if (updates.length > 0 && updates[0].seq > lastSeq + 1) {
-          noteGap()
-        }
-        applyIncomingBatch(updates)
-      },
-      onUpdate: (message) => {
-        if (message.seq > lastSeq + 1) {
-          noteGap()
-        }
-        if (message.clientId === presence.clientId) {
-          if (message.seq > lastSeq) {
-            lastSeq = message.seq
-          }
-          // устойчивая запись убирается только после подтверждения сервером
-          if (typeof message.updateId === "string") {
-            removeDraft(user?.login, roomId, message.updateId)
-          } else if (typeof message.update === "string") {
-            removeDraftByUpdate(user?.login, roomId, message.update)
-          }
-          return
-        }
-        applyIncoming(message)
-      },
+      onHistory: (updates) => receive(updates),
+      onUpdate: (item) => receive([item], true),
+      onBatch: (items) => receive(items, true),
+      onGap: noteGap,
       onPresenceList: (users) => {
         setUsers(users)
       },
